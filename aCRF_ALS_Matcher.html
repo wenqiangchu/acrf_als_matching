@@ -24,7 +24,7 @@
   --green: #278052;
   --green-soft: #e9f5ed;
   --sidebar-width: 270px;
-  --inspector-width: 350px;
+  --inspector-width: 420px;
   font-family: Inter, "Segoe UI", Arial, sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -46,7 +46,6 @@ button { color: inherit; }
 .brand-sub { color: #c3cfdb; font-size: 11px; font-weight: 400; margin-top: 2px; }
 .topbar-spacer { flex: 1; }
 .file-state { color: #dae3eb; font-size: 12px; max-width: 38vw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.topbar-summary { max-width: 360px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #d4e1e8; }
 .topbar .btn { border-color: #557088; background: #294962; color: white; }
 .topbar .btn:hover { background: #345a76; }
 .toolbar { display: flex; align-items: center; gap: 7px; }
@@ -105,8 +104,6 @@ button { color: inherit; }
 .viewer-toolbar { display: flex; align-items: center; gap: 7px; padding: 0 12px; background: #fff; border-bottom: 1px solid var(--line); }
 .page-indicator { color: #4e6070; min-width: 92px; text-align: center; font-variant-numeric: tabular-nums; }
 .toolbar-spacer { flex: 1; }
-.match-summary { color: #647384; font-size: 11px; white-space: nowrap; }
-.topbar .topbar-summary { color: #d4e1e8; }
 .pdf-scroll { overflow: auto; min-height: 0; overscroll-behavior: contain; scroll-behavior: smooth; }
 .page-stack { padding: 12px 18px 30px; min-width: min-content; }
 .page-shell {
@@ -140,7 +137,7 @@ button { color: inherit; }
 }
 .field-badge {
   pointer-events: auto; position: absolute; z-index: 2; max-width: 185px; border: 1px solid #087a7e;
-  background: #e4fffff2; color: #005b60; border-radius: 4px; padding: 3px 6px; font: 700 11px/1.25 ui-monospace, Consolas, monospace;
+  background: #e4fffff2; color: #005b60; border-radius: 4px; padding: 2px 5px; font: 700 10px/1.15 ui-monospace, Consolas, monospace;
   box-shadow: 0 1px 4px #17354430; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .field-badge.match-exact { border-color: #75ad83; background: #e7f4e9f2; color: #285c35; }
@@ -181,11 +178,26 @@ table { border-collapse: collapse; width: 100%; }
 .kv-value { color: #2a3947; overflow-wrap: anywhere; white-space: pre-wrap; }
 .rich-preview { padding: 8px; border-left: 3px solid #7dbabc; background: white; line-height: 1.5; }
 .dictionary-table-wrap { overflow-x: auto; margin-top: 7px; }
-.dictionary-table { min-width: 0; font-size: 10px; table-layout: fixed; }
+.dictionary-table { min-width: 0; width: 100%; font-size: 10px; table-layout: fixed; }
 .dictionary-table th, .dictionary-table td { padding: 5px 3px; border-bottom: 1px solid #e6ebef; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .dictionary-table th { background: #edf2f5; color: #586b7b; font-weight: 650; }
 .dictionary-table td { color: #344555; overflow-wrap: anywhere; }
-.dictionary-table td:first-child, .dictionary-table td:last-child { white-space: nowrap; }
+.dictionary-table td:first-child, .dictionary-table td:nth-child(3), .dictionary-table td:nth-child(4) { white-space: nowrap; }
+.dictionary-table col.dictionary-order { width: 34px; }
+.dictionary-table col.dictionary-coded { width: 52px; }
+.dictionary-table col.dictionary-specify { width: 44px; }
+.dictionary-display-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.dictionary-copy-controls { display: flex; gap: 6px; align-items: center; margin: 6px 0; }
+.dictionary-copy-controls select { min-width: 0; padding: 5px 6px; border: 1px solid var(--line); border-radius: 5px; background: white; font-size: 10px; }
+.dictionary-copy-button { width: auto; padding: 4px 6px; font-size: 9px; line-height: 1.15; white-space: nowrap; }
+.match-result-section { margin-bottom: 15px; }
+.match-result-heading { display: flex; align-items: center; justify-content: space-between; gap: 7px; margin: 0 0 6px; color: #425569; font-size: 11px; font-weight: 700; }
+.match-result-count { color: #7d8994; font-weight: 400; }
+.match-result-list { display: flex; flex-direction: column; gap: 5px; }
+.match-result-item { width: 100%; padding: 7px; border: 1px solid #e3e8ed; border-radius: 5px; background: #f8fafb; text-align: left; cursor: pointer; }
+.match-result-item:hover { border-color: #83bdbd; background: #f2f9f9; }
+.match-result-item-title { color: #315d72; font-weight: 650; overflow-wrap: anywhere; }
+.match-result-item-text { margin-top: 3px; color: #687785; font-size: 10px; line-height: 1.4; overflow-wrap: anywhere; }
 .candidate-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .candidate { border: 1px solid #e1e7eb; padding: 8px; border-radius: 6px; cursor: pointer; }
 .candidate:hover { border-color: #83bdbd; background: #f5fbfb; }
@@ -210,6 +222,8 @@ table { border-collapse: collapse; width: 100%; }
 .welcome-card h1 { font-size: 21px; margin: 0 0 9px; color: #243f55; }
 .welcome-card p { color: #647485; line-height: 1.6; }
 .welcome-steps { margin: 15px 0; padding-left: 20px; color: #526475; line-height: 1.8; }
+.welcome-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.panel-tab { font-size: 11px; }
 .empty-state { padding: 22px 10px; text-align: center; color: #80909d; line-height: 1.5; }
 .progress-wrap { height: 5px; background: #dbe4ea; overflow: hidden; border-radius: 4px; margin-top: 7px; }
 .progress-bar { height: 100%; width: 0; background: #20a4a0; transition: width .15s; }
@@ -228,7 +242,7 @@ table { border-collapse: collapse; width: 100%; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 
 @media (max-width: 1120px) {
-  :root { --sidebar-width: 220px; --inspector-width: 300px; }
+  :root { --sidebar-width: 220px; --inspector-width: 380px; }
   .brand { min-width: 180px; }
   .file-state { max-width: 25vw; }
 }
@@ -246,11 +260,12 @@ table { border-collapse: collapse; width: 100%; }
         <div class="brand-mark">CRF</div>
         <div><div>aCRF / ALS Matcher</div><div class="brand-sub">Offline review workspace</div></div>
       </div>
-      <button class="btn btn-primary" id="load-files">Load PDF + ALS</button>
-      <input class="hidden-input" id="file-picker" type="file" multiple accept=".pdf,.xlsx,.xlsm,.xls,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+      <button class="btn btn-primary" id="load-acrf">Load aCRF</button>
+      <input class="hidden-input" id="acrf-picker" type="file" accept=".pdf,application/pdf">
+      <button class="btn" id="load-als">Load ALS</button>
+      <input class="hidden-input" id="als-picker" type="file" accept=".xlsx,.xlsm,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
       <div class="topbar-spacer"></div>
-      <div class="match-summary topbar-summary" id="match-summary">No match results</div>
-      <div class="file-state" id="file-state">Choose one PDF and one ALS workbook</div>
+      <div class="file-state" id="file-state">Load an aCRF PDF or ALS workbook</div>
       <div id="load-progress" hidden style="width:140px">
         <div class="progress-wrap" id="progress-wrap"><div class="progress-bar" id="progress-bar"></div></div>
       </div>
@@ -260,14 +275,14 @@ table { border-collapse: collapse; width: 100%; }
     <section class="welcome" id="welcome">
       <div class="welcome-card">
         <h1>Review aCRF to ALS field matches</h1>
-        <p>Load a PDF and an ALS workbook. This page filters inactive ALS rows, matches fields by Form and page text, and renders selectable PDF text, selectable annotation text, and FieldOID tags.</p>
+        <p>Load an aCRF PDF to navigate and search its text, bookmarks, and annotations. Add an ALS workbook separately to match questions with active fields.</p>
         <ol class="welcome-steps">
-          <li>Select one PDF and one ALS workbook.</li>
-          <li>Navigate by Form, page, or PDF bookmark and review FieldOID tags.</li>
-          <li>Inspect the suggested matches and compare the PDF question with ALS PreText.</li>
+          <li>Load the aCRF PDF to use PDF navigation and search.</li>
+          <li>Load an ALS workbook when you are ready to match Forms and Fields.</li>
+          <li>Review extracted questions, FieldOID tags, and dictionary values.</li>
         </ol>
-        <button class="btn btn-primary" id="welcome-load">Choose Files</button>
-        <p class="source-note">Browsers do not allow a local HTML file to silently read neighboring files. Choose both inputs once; all processing stays in this browser tab.</p>
+        <div class="welcome-actions"><button class="btn btn-primary" id="welcome-load-acrf">Load aCRF PDF</button><button class="btn" id="welcome-load-als">Load ALS Workbook</button></div>
+        <p class="source-note">Both files are processed locally in this browser tab.</p>
       </div>
     </section>
 
@@ -306,21 +321,24 @@ table { border-collapse: collapse; width: 100%; }
       <div class="splitter" id="right-splitter" role="separator" aria-orientation="vertical" aria-label="Resize details"></div>
       <aside class="inspector" id="inspector">
         <div class="panel-tabs">
-          <button class="panel-tab active" data-panel-tab="details">Match Details</button>
+          <button class="panel-tab active" data-panel-tab="details">Field Details</button>
+          <button class="panel-tab" data-panel-tab="results">Match Results</button>
           <button class="panel-tab" data-panel-tab="search">Search</button>
         </div>
         <div class="inspector-scroll" data-panel-view="details">
-          <section class="panel-section"><h2 class="panel-heading">Current Form</h2><div id="form-information" class="empty-card muted">Load files to identify the current Form.</div></section>
-          <section class="panel-section"><h2 class="panel-heading">Selected Field</h2><div id="field-information" class="empty-card muted">Select a FieldOID tag or search for an active ALS Field.</div></section>
+          <section class="panel-section"><h2 class="panel-heading">Current Form</h2><div id="form-information" class="empty-card muted">Load an aCRF PDF to identify the current Form.</div></section>
+          <section class="panel-section"><h2 class="panel-heading">Selected Field</h2><div id="field-information" class="empty-card muted">Select a FieldOID tag to inspect its ALS details.</div></section>
+        </div>
+        <div class="inspector-scroll" data-panel-view="results" hidden>
+          <div id="match-results"><div class="empty-state">Load both an aCRF PDF and ALS workbook to see match results.</div></div>
         </div>
         <div class="inspector-scroll" data-panel-view="search" hidden>
           <section class="panel-section">
-            <h2 class="panel-heading">Search PDF and ALS</h2>
+            <h2 class="panel-heading">Search PDF</h2>
             <div class="search-row"><select id="search-type" aria-label="Search category"><option value="all">All</option><option value="body">Body</option><option value="annotation">Annotation</option><option value="bookmark">Bookmark</option></select><input type="search" id="search-input" placeholder="Search text" aria-label="Search text"></div>
             <label class="check-row"><input type="checkbox" id="ignore-case" checked> Ignore case</label>
-            <div id="search-results" style="margin-top:10px"><div class="empty-state">Load files to search their content.</div></div>
+            <div id="search-results" style="margin-top:10px"><div class="empty-state">Load an aCRF PDF to search its content.</div></div>
           </section>
-          <section class="panel-section"><h2 class="panel-heading">ALS Field Search</h2><input id="field-search" type="search" placeholder="FieldOID, PreText, VariableOID" style="width:100%;border:1px solid var(--line);border-radius:5px;padding:7px"><div id="field-search-results"></div></section>
         </div>
       </aside>
     </main>
@@ -357,6 +375,8 @@ const PDFJS_WORKER_BASE64 = "LyoqCiAqIEBsaWNzdGFydCBUaGUgZm9sbG93aW5nIGlzIHRoZSB
 const state = {
   pdfDocument: null,
   pdfjs: null,
+  acrfFileName: "",
+  alsFileName: "",
   workbook: null,
   pages: [],
   questionBlocks: [],
@@ -401,9 +421,22 @@ function setProgress(label, fraction = null) {
 }
 
 function setBusy(busy) {
-  byId("load-files").disabled = busy;
+  byId("load-acrf").disabled = busy;
+  byId("load-als").disabled = busy;
+  byId("welcome-load-acrf").disabled = busy;
+  byId("welcome-load-als").disabled = busy;
   byId("load-progress").hidden = !busy;
-  if (!busy) setProgress("Ready", null);
+  if (!busy) {
+    setProgress("Ready", null);
+    updateFileState();
+  }
+}
+
+function updateFileState() {
+  const loaded = [];
+  if (state.acrfFileName) loaded.push(`aCRF: ${state.acrfFileName}`);
+  if (state.alsFileName) loaded.push(`ALS: ${state.alsFileName}`);
+  byId("file-state").textContent = loaded.join(" · ") || "Load an aCRF PDF or ALS workbook";
 }
 
 function decodeBase64(base64) {
@@ -1539,6 +1572,30 @@ async function copyFieldIdentifier(field) {
   }
 }
 
+async function copyTextToClipboard(value, successMessage) {
+  const text = String(value ?? "");
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      toast(successMessage);
+      return;
+    }
+    throw new Error("Clipboard API unavailable");
+  } catch {
+    const input = document.createElement("textarea");
+    input.value = text;
+    input.setAttribute("readonly", "");
+    input.style.position = "fixed";
+    input.style.opacity = "0";
+    document.body.append(input);
+    input.select();
+    let copied = false;
+    try { copied = document.execCommand("copy"); } catch { copied = false; }
+    input.remove();
+    toast(copied ? successMessage : `Could not copy ${text}.`, copied ? "info" : "error");
+  }
+}
+
 function rerenderOverlays() {
   for (const page of state.pages) {
     const shell = byId(`page-shell-${page.pageNumber}`);
@@ -1584,11 +1641,16 @@ function goToPage(pageNumber, questionId = null) {
 function updateFormPanel(page) {
   const target = byId("form-information");
   if (!target) return;
+  if (!page) {
+    target.innerHTML = `<div class="form-card"><div class="form-name">No PDF page selected</div><div class="form-meta">Load an aCRF PDF to identify the current Form.</div></div>`;
+    renderFieldPanel();
+    return;
+  }
   const active = page.form;
   if (active) {
-    target.innerHTML = `<div class="form-card"><div class="form-name">${safe(active.DraftFormName)}</div><div class="form-meta">FormOID <strong>${safe(active.OID)}</strong></div><div class="form-meta">Page ${page.pageNumber} · ${page.bodyLines.length} text line(s)</div><div style="margin-top:8px">${renderStatusPill("suggested")}</div></div>`;
+    target.innerHTML = `<div class="form-card"><div class="form-name">${safe(active.DraftFormName)}</div><div class="form-meta">FormOID <strong>${safe(active.OID)}</strong></div><div class="form-meta">Page ${page.pageNumber} · ${page.bodyLines.length} text line(s)</div></div>`;
   } else {
-    const status = page.formStatus === "ambiguous" ? "Multiple active Forms share this name." : page.formName ? "No active ALS Form matches this name." : "No Form: line was found in the PDF text layer.";
+    const status = !state.workbook ? "Load an ALS workbook to match this PDF Form." : page.formStatus === "ambiguous" ? "Multiple active Forms share this name." : page.formName ? "No active ALS Form matches this name." : "No Form: line was found in the PDF text layer.";
     target.innerHTML = `<div class="form-card"><div class="form-name">${safe(page.formName || "Form not found")}</div><div class="form-meta">Page ${page.pageNumber}</div><div class="alert alert-warn">${safe(status)}</div></div>`;
   }
   renderFieldPanel();
@@ -1617,9 +1679,11 @@ function renderFieldPanel() {
   });
   const dictionaryMarkup = sortedOptions.length ? `
     <div class="panel-heading" style="margin-top:11px">Dictionary Values</div>
+    <div class="dictionary-copy-controls"><label for="dictionary-copy-case">Copy as</label><select class="dictionary-copy-case" id="dictionary-copy-case" aria-label="Display value copy case"><option value="upper" selected>Uppercase</option><option value="lower">Lowercase</option><option value="original">Original</option></select></div>
     <div class="dictionary-table-wrap"><table class="dictionary-table">
+      <colgroup><col class="dictionary-order"><col><col class="dictionary-coded"><col class="dictionary-specify"></colgroup>
       <thead><tr><th title="DataDictionaryEntries.Ordinal">Order</th><th title="DataDictionaryEntries.UserDataString">Display value</th><th title="DataDictionaryEntries.CodedData">Coded value</th><th title="DataDictionaryEntries.Specify">Specify</th></tr></thead>
-      <tbody>${sortedOptions.map((option) => `<tr><td>${safe(option.ordinal ?? "—")}</td><td>${safe(option.userDataString ?? "—")}</td><td>${safe(option.codedData ?? "—")}</td><td>${option.specify === true ? "Yes" : option.specify === false ? "No" : "—"}</td></tr>`).join("")}</tbody>
+      <tbody>${sortedOptions.map((option, index) => `<tr><td>${safe(option.ordinal ?? "—")}</td><td><div class="dictionary-display-cell"><span>${safe(option.userDataString ?? "—")}</span><button class="btn dictionary-copy-button" data-dictionary-copy-index="${index}" ${option.userDataString == null ? "disabled" : ""}>Copy Display Value</button></div></td><td>${safe(option.codedData ?? "—")}</td><td>${option.specify === true ? "Yes" : option.specify === false ? "No" : "—"}</td></tr>`).join("")}</tbody>
     </table></div>` : "";
   target.innerHTML = `
     <div class="field-card">
@@ -1644,6 +1708,15 @@ function renderFieldPanel() {
       <ul class="evidence-list">${(result.evidence ?? []).map((item) => `<li>${safe(item)}</li>`).join("") || "<li>No evidence recorded.</li>"}</ul>
     </div>
     <div class="source-note">Field tags are review overlays. The source PDF and ALS workbook remain unchanged.</div>`;
+
+  target.querySelectorAll("[data-dictionary-copy-index]").forEach((button) => button.addEventListener("click", () => {
+    const option = sortedOptions[Number(button.dataset.dictionaryCopyIndex)];
+    if (!option || option.userDataString == null) return;
+    const copyCase = target.querySelector(".dictionary-copy-case")?.value ?? "upper";
+    const displayValue = String(option.userDataString);
+    const value = copyCase === "lower" ? displayValue.toLowerCase() : copyCase === "original" ? displayValue : displayValue.toUpperCase();
+    copyTextToClipboard(value, `Copied ${value} to clipboard.`);
+  }));
 }
 
 function updateSidebarActive() {
@@ -1678,11 +1751,17 @@ function renderSidebar() {
       if (!forms.has(key)) forms.set(key, { label, formOid, pages: [] });
       forms.get(key).pages.push(page);
     }
-    for (const [key, group] of forms) {
+    const groups = [...forms.entries()].sort((left, right) => {
+      const leftMissing = left[1].label.toLowerCase() === "form not found" || Boolean(state.workbook && left[1].pages.every((page) => !page.form));
+      const rightMissing = right[1].label.toLowerCase() === "form not found" || Boolean(state.workbook && right[1].pages.every((page) => !page.form));
+      return Number(leftMissing) - Number(rightMissing) || left[1].pages[0].pageNumber - right[1].pages[0].pageNumber;
+    });
+    for (const [index, [key, group]] of groups.entries()) {
       const visiblePages = group.pages.filter((page) => normalizeKey(`${group.label} ${group.formOid} Form Page ${page.pageNumber}`).includes(query));
       if (!visiblePages.length) continue;
-      const groupId = `nav-group-${key.replace(/[^a-z0-9-]/g, "-")}`;
-      html += `<section class="nav-form"><button class="nav-form-head" data-toggle-group="${safe(groupId)}"><span class="nav-form-name">${safe(group.label)}</span>${group.formOid ? `<span class="nav-count">${safe(group.formOid)}</span>` : ""}<span class="nav-count">${visiblePages.length} page${visiblePages.length === 1 ? "" : "s"}</span><span aria-hidden="true">⌄</span></button><div id="${safe(groupId)}">`;
+      const groupId = `nav-group-${index}-${key.replace(/[^a-z0-9-]/g, "-")}`;
+      const collapsed = group.label.toLowerCase() === "form not found" || Boolean(state.workbook && group.pages.every((page) => !page.form));
+      html += `<section class="nav-form"><button class="nav-form-head" data-toggle-group="${safe(groupId)}" aria-expanded="${!collapsed}"><span class="nav-form-name">${safe(group.label)}</span>${group.formOid ? `<span class="nav-count">${safe(group.formOid)}</span>` : ""}<span class="nav-count">${visiblePages.length} page${visiblePages.length === 1 ? "" : "s"}</span><span aria-hidden="true">${collapsed ? "▸" : "⌄"}</span></button><div id="${safe(groupId)}"${collapsed ? " hidden" : ""}>`;
       for (const page of visiblePages) {
         const pageResults = state.results.filter((result) => result.pageNumber === page.pageNumber && (result.fieldKey || result.originalFieldKey));
         const pageStatus = pageResults.some((result) => result.status === "confirmed") ? "confirmed" : pageResults.some((result) => result.status === "ambiguous") ? "ambiguous" : pageResults.some((result) => result.status === "needs-review") ? "needs-review" : pageResults.length ? "suggested" : "unmatched";
@@ -1692,45 +1771,80 @@ function renderSidebar() {
     }
     if (!html) html = `<div class="empty-state">No Forms or pages match this search.</div>`;
   }
-  const warnings = state.workbookWarnings ?? [];
-  if (warnings.length || state.inactiveFormCount || state.inactiveFieldCount || state.fieldsUnderInactiveForms) {
-    html += `<div class="side-section"><div class="side-section-title">Load Notes</div><div class="form-meta">Excluded rows: ${state.inactiveFormCount ?? 0} inactive Form(s), ${state.inactiveFieldCount ?? 0} inactive Field(s), ${state.fieldsUnderInactiveForms ?? 0} Field(s) under inactive or missing Forms.</div>${warnings.map((warning) => `<div class="alert alert-warn">${safe(warning)}</div>`).join("")}</div>`;
-  }
   target.innerHTML = html;
   target.querySelectorAll("[data-page]").forEach((node) => node.addEventListener("click", () => goToPage(Number(node.dataset.page))));
   target.querySelectorAll("[data-toggle-group]").forEach((node) => node.addEventListener("click", () => {
     const group = byId(node.dataset.toggleGroup);
-    if (group) group.hidden = !group.hidden;
+    if (group) {
+      group.hidden = !group.hidden;
+      node.setAttribute("aria-expanded", String(!group.hidden));
+      const indicator = node.querySelector("[aria-hidden='true']");
+      if (indicator) indicator.textContent = group.hidden ? "▸" : "⌄";
+    }
   }));
   updateSidebarActive();
 }
 
-function renderOutline(items, depth = 0, query = "") {
-  return items.map((item) => {
+function renderOutline(items, depth = 0, query = "", parentPath = "") {
+  return items.map((item, index) => {
     const title = String(item.title ?? "Bookmark");
     const pageNumber = Number(item.__pageNumber) || "";
-    const children = item.items?.length ? renderOutline(item.items, depth + 1, query) : "";
+    const path = parentPath ? `${parentPath}.${index}` : String(index);
+    const children = item.items?.length ? renderOutline(item.items, depth + 1, query, path) : "";
     if (query && !normalizeKey(`${title} Page ${pageNumber}`).includes(query) && !children) return "";
     const matches = !query || normalizeKey(`${title} Page ${pageNumber}`).includes(query);
-    const button = matches ? `<button class="nav-bookmark ${pageNumber === state.selectedPage ? "active" : ""}" style="padding-left:${8 + depth * 14}px" data-outline-title="${safe(title)}" data-outline-page="${pageNumber}"><span aria-hidden="true">▸</span><span class="nav-form-name">${safe(title)}</span>${pageNumber ? `<span class="nav-count">${pageNumber}</span>` : ""}</button>` : "";
+    const button = matches ? `<button class="nav-bookmark ${pageNumber === state.selectedPage ? "active" : ""}" style="padding-left:${8 + depth * 14}px" data-outline-title="${safe(title)}" data-outline-path="${path}" data-outline-page="${pageNumber}"><span aria-hidden="true">▸</span><span class="nav-form-name">${safe(title)}</span>${pageNumber ? `<span class="nav-count">${pageNumber}</span>` : ""}</button>` : "";
     return `${button}${children}`;
   }).join("");
 }
 
 function renderResults() {
-  return;
-}
+  const target = byId("match-results");
+  if (!target) return;
+  if (!state.pdfDocument || !state.workbook) {
+    target.innerHTML = `<div class="empty-state">Load both an aCRF PDF and ALS workbook to see match results.</div>`;
+    return;
+  }
 
-function renderSummary() {
-  const counts = getStatusCounts();
-  byId("match-summary").textContent = `${counts.suggested} suggested · ${counts["needs-review"] + counts.ambiguous} review · ${counts.unmatched} unmatched`;
+  const renderItem = (title, text, resultId = null) => {
+    const content = `<div class="match-result-item-title">${safe(title)}</div><div class="match-result-item-text">${safe(text || "(No text available)")}</div>`;
+    return resultId
+      ? `<button class="match-result-item" data-match-result-id="${safe(resultId)}">${content}</button>`
+      : `<div class="match-result-item">${content}</div>`;
+  };
+  const renderSection = (title, items, emptyText, itemRenderer) => `<section class="match-result-section"><h2 class="match-result-heading"><span>${title}</span><span class="match-result-count">${items.length}</span></h2>${items.length ? `<div class="match-result-list">${items.map(itemRenderer).join("")}</div>` : `<div class="form-meta">${emptyText}</div>`}</section>`;
+
+  const needsReview = state.results.filter((result) => result.status === "needs-review" || result.status === "ambiguous");
+  const unmatchedQuestions = state.results.filter((result) => result.questionBlockId && !result.fieldKey);
+  const matchedFormOids = new Set(state.pages.map((page) => String(page.form?.OID ?? "").toLowerCase()).filter(Boolean));
+  const unmatchedForms = state.forms.filter((form) => form.__active === true && !matchedFormOids.has(String(form.OID ?? "").toLowerCase()));
+  const fieldsWithQuestion = new Set(state.results.filter((result) => result.fieldKey && result.questionBlockId).map((result) => result.fieldKey));
+  const unmatchedPreTexts = state.fields.filter((field) => !fieldsWithQuestion.has(field.__key));
+
+  target.innerHTML = [
+    renderSection("Needs review", needsReview, "No matches need review.", (result) => {
+      const field = state.fieldIndex.get(result.fieldKey ?? result.originalFieldKey);
+      const title = field ? `${field.FormOID}.${field.FieldOID}` : `${result.formName || "Form"} · ${statusLabel(result.status)}`;
+      return renderItem(title, result.questionText || result.evidence?.[0] || "Review this candidate.", result.id);
+    }),
+    renderSection("Unmatched question blocks", unmatchedQuestions, "Every extracted question block has a Field match.", (result) => renderItem(`${result.formName || "Form"} · Page ${result.pageNumber}`, result.questionText, result.id)),
+    renderSection("Unmatched active Forms", unmatchedForms, "Every active ALS Form appears in the PDF.", (form) => renderItem(form.OID, form.DraftFormName)),
+    renderSection("PreText without a matching question", unmatchedPreTexts, "Every active Field PreText has a question match.", (field) => {
+      const result = state.results.find((item) => item.fieldKey === field.__key);
+      return renderItem(`${field.FormOID}.${field.FieldOID}`, normalizeWhitespace(field.PreText) || "(No PreText)", result?.id ?? null);
+    }),
+  ].join("");
+
+  target.querySelectorAll("[data-match-result-id]").forEach((node) => node.addEventListener("click", () => {
+    const result = state.results.find((item) => item.id === node.dataset.matchResultId);
+    if (result) selectResult(result.id, { scroll: Boolean(result.pageNumber) });
+  }));
 }
 
 function refreshResults() {
   sortResults();
   renderSidebar();
   renderResults();
-  renderSummary();
   renderFieldPanel();
   rerenderOverlays();
 }
@@ -1790,15 +1904,51 @@ function flattenOutline(nodes, result = []) {
 
 async function resolveOutlinePages(items) {
   for (const item of items ?? []) {
-    try {
-      const destination = typeof item.dest === "string" ? await state.pdfDocument.getDestination(item.dest) : item.dest;
-      const reference = destination?.[0];
-      if (reference) item.__pageNumber = (await state.pdfDocument.getPageIndex(reference)) + 1;
-    } catch {
-      item.__pageNumber = null;
-    }
+    item.__pageNumber = await resolveOutlinePage(item);
     if (item.items?.length) await resolveOutlinePages(item.items);
   }
+}
+
+async function resolveOutlinePage(item) {
+  if (!state.pdfDocument || !item) return null;
+  try {
+    let destination = item.dest ?? item.action?.dest ?? null;
+    if (typeof destination === "string") destination = await state.pdfDocument.getDestination(destination);
+    else if (destination && !Array.isArray(destination) && typeof destination.name === "string") {
+      destination = await state.pdfDocument.getDestination(destination.name);
+    }
+    if (Number.isInteger(destination)) return destination >= 0 && destination < state.pages.length ? destination + 1 : null;
+    const reference = Array.isArray(destination) ? destination[0] : null;
+    if (Number.isInteger(reference)) return reference >= 0 && reference < state.pages.length ? reference + 1 : null;
+    if (reference) return (await state.pdfDocument.getPageIndex(reference)) + 1;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function outlineItemAtPath(path) {
+  let items = state.outline;
+  let item = null;
+  for (const index of String(path ?? "").split(".")) {
+    if (!/^\d+$/.test(index)) return null;
+    item = items?.[Number(index)] ?? null;
+    if (!item) return null;
+    items = item.items;
+  }
+  return item;
+}
+
+async function navigateToOutlineNode(node) {
+  const item = outlineItemAtPath(node.dataset.outlinePath);
+  const pageNumber = Number(item?.__pageNumber) || await resolveOutlinePage(item);
+  if (!pageNumber) {
+    toast("This bookmark has no page destination in the PDF outline.");
+    return;
+  }
+  if (item) item.__pageNumber = pageNumber;
+  node.dataset.outlinePage = String(pageNumber);
+  goToPage(pageNumber);
 }
 
 function runSearch() {
@@ -1824,57 +1974,80 @@ function runSearch() {
   }));
 }
 
-async function loadFiles(fileList) {
-  const files = [...fileList];
-  const pdfFile = files.find((file) => file.name.toLowerCase().endsWith(".pdf"));
-  const xlsxFile = files.find((file) => /\.(xlsx|xlsm|xls)$/i.test(file.name));
-  if (!pdfFile || !xlsxFile) throw new Error("Select one PDF and one ALS workbook (.xlsx, .xlsm, or .xls). Both files can be chosen in the same file picker.");
-  resetSession();
+async function loadAcrfFile(file) {
+  if (!file || !/\.pdf$/i.test(file.name)) throw new Error("Select one aCRF PDF file.");
+  clearPdfSession();
+  state.acrfFileName = "";
   setBusy(true);
   try {
     setProgress("Reading PDF bytes…", 0.02);
-    const [pdfBuffer, xlsxBuffer] = await Promise.all([pdfFile.arrayBuffer(), xlsxFile.arrayBuffer()]);
+    const pdfBuffer = await file.arrayBuffer();
     await loadPdf(pdfBuffer);
-    setProgress("Reading ALS workbook…", 0.64);
-    const parsed = parseWorkbook(xlsxBuffer);
-    buildActiveIndexes(parsed);
     await resolveOutlinePages(state.outline);
-    setProgress("Matching Forms and Fields…", 0.78);
-    buildGlobalMatches();
+    state.acrfFileName = file.name;
+    if (state.workbook) buildGlobalMatches();
+    else state.pages.forEach((page) => { page.form = null; page.formStatus = "unmatched"; });
     buildSearchIndex();
     showMain();
     renderPageShells();
     renderSidebar();
     renderResults();
-    renderSummary();
     updateFormPanel(state.pages[0]);
     setProgress("Loaded", 1);
     await pause();
     setBusy(false);
-    const counts = getStatusCounts();
-    toast(`Loaded ${state.pages.length} PDF page(s), ${state.forms.filter((form) => form.__active === true).length} active Form(s), and ${state.fields.length} active Field(s). ${counts.suggested} Field match(es) suggested.`);
+    toast(state.workbook
+      ? `Loaded ${state.pages.length} PDF page(s) and matched against ${state.fields.length} active ALS Field(s).`
+      : `Loaded ${state.pages.length} PDF page(s). PDF navigation and search are ready.`);
   } catch (error) {
     setBusy(false);
     throw error;
   }
 }
 
-function resetSession() {
+async function loadAlsFile(file) {
+  if (!file || !/\.(xlsx|xlsm|xls)$/i.test(file.name)) throw new Error("Select one ALS workbook (.xlsx, .xlsm, or .xls).");
+  setBusy(true);
+  try {
+    setProgress("Reading ALS workbook…", 0.1);
+    const parsed = parseWorkbook(await file.arrayBuffer());
+    buildActiveIndexes(parsed);
+    state.alsFileName = file.name;
+    if (state.pdfDocument) {
+      setProgress("Matching Forms and Fields…", 0.8);
+      buildGlobalMatches();
+    }
+    renderSidebar();
+    renderResults();
+    if (state.pages.length) updateFormPanel(state.pages[state.selectedPage - 1] ?? state.pages[0]);
+    else renderFieldPanel();
+    rerenderOverlays();
+    if (parsed.warnings.length) toast(parsed.warnings.join(" "), "info", 7000);
+    setProgress("Loaded", 1);
+    await pause();
+    setBusy(false);
+    toast(`Loaded ${parsed.activeForms.length} active Form(s) and ${parsed.activeFields.length} active Field(s) from the ALS workbook.`);
+  } catch (error) {
+    setBusy(false);
+    throw error;
+  }
+}
+
+function clearPdfSession() {
   if (state.renderObserver) state.renderObserver.disconnect();
   if (state.pdfDocument) state.pdfDocument.destroy().catch(() => {});
   Object.assign(state, {
-    pdfDocument: null, workbook: null, pages: [], forms: [], fields: [],
-    dictionaries: new Map(), dictionaryEntries: new Map(), results: [], outline: [], selectedResultId: null,
-    selectedPage: 1, selectedQuestionId: null, highlight: null, searchItems: [], fieldIndex: new Map(),
-    formIndex: new Map(), workbookWarnings: [], inactiveFormCount: 0, inactiveFieldCount: 0, fieldsUnderInactiveForms: 0,
+    pdfDocument: null, pages: [], questionBlocks: [], results: [], outline: [], selectedResultId: null,
+    selectedPage: 1, selectedQuestionId: null, highlight: null, searchItems: [], acrfFileName: "",
   });
   byId("page-stack").replaceChildren();
   byId("navigation-content").replaceChildren();
-  byId("search-results").innerHTML = `<div class="empty-state">Load files to search their content.</div>`;
+  byId("search-results").innerHTML = `<div class="empty-state">Load an aCRF PDF to search its content.</div>`;
+  byId("match-results").innerHTML = `<div class="empty-state">Load both an aCRF PDF and ALS workbook to see match results.</div>`;
 }
 
-async function openFilePicker() {
-  byId("file-picker").click();
+function openFilePicker(inputId) {
+  byId(inputId).click();
 }
 
 function setupSplitters() {
@@ -1911,11 +2084,21 @@ function handleZoom(delta) {
 }
 
 function setupEvents() {
-  byId("load-files").addEventListener("click", openFilePicker);
-  byId("welcome-load").addEventListener("click", openFilePicker);
-  byId("file-picker").addEventListener("change", async (event) => {
-    if (!event.target.files?.length) return;
-    try { await loadFiles(event.target.files); }
+  byId("load-acrf").addEventListener("click", () => openFilePicker("acrf-picker"));
+  byId("load-als").addEventListener("click", () => openFilePicker("als-picker"));
+  byId("welcome-load-acrf").addEventListener("click", () => openFilePicker("acrf-picker"));
+  byId("welcome-load-als").addEventListener("click", () => openFilePicker("als-picker"));
+  byId("acrf-picker").addEventListener("change", async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try { await loadAcrfFile(file); }
+    catch (error) { toast(error.message || String(error), "error", 7000); }
+    finally { event.target.value = ""; }
+  });
+  byId("als-picker").addEventListener("change", async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try { await loadAlsFile(file); }
     catch (error) { toast(error.message || String(error), "error", 7000); }
     finally { event.target.value = ""; }
   });
@@ -1938,7 +2121,6 @@ function setupEvents() {
   });
   byId("search-type").addEventListener("change", runSearch);
   byId("ignore-case").addEventListener("change", runSearch);
-  byId("field-search").addEventListener("input", renderFieldSearch);
   document.querySelectorAll("[data-panel-tab]").forEach((tab) => tab.addEventListener("click", () => {
     document.querySelectorAll("[data-panel-tab]").forEach((item) => item.classList.toggle("active", item === tab));
     document.querySelectorAll("[data-panel-view]").forEach((view) => { view.hidden = view.dataset.panelView !== tab.dataset.panelTab; });
@@ -1954,31 +2136,11 @@ function setupEvents() {
     modal.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", () => modal.remove()));
     modal.addEventListener("click", (event) => { if (event.target === modal) modal.remove(); });
   });
-  byId("outline-source").addEventListener("click", (event) => {
+  byId("outline-source").addEventListener("click", async (event) => {
     const node = event.target.closest("[data-outline-title]");
     if (!node) return;
-    const pageNumber = Number(node.dataset.outlinePage);
-    if (pageNumber) goToPage(pageNumber);
+    await navigateToOutlineNode(node);
   });
-}
-
-function renderFieldSearch() {
-  const target = byId("field-search-results");
-  const query = normalizeKey(byId("field-search").value);
-  if (!query || !state.fields.length) {
-    target.innerHTML = state.fields.length ? "" : `<div class="empty-state">Load an ALS workbook to search active Fields.</div>`;
-    return;
-  }
-  const results = state.fields.filter((field) => normalizeKey([field.FieldOID, field.DraftFieldNumber, field.DraftFieldName, field.VariableOID, field.PreText, field.HeaderText].join(" ")).includes(query)).slice(0, 60);
-  target.innerHTML = results.length ? `<div class="candidate-list">${results.map((field) => `<button class="candidate" data-field-key="${safe(field.__key)}"><div class="candidate-title"><span>${safe(field.FieldOID)}</span><span class="confidence">${safe(field.FormOID)}</span></div><div class="form-meta">${safe(field.DraftFieldName ?? field.PreText ?? "")}</div></button>`).join("")}</div>` : `<div class="empty-state">No active Fields found.</div>`;
-  target.querySelectorAll("[data-field-key]").forEach((node) => node.addEventListener("click", () => {
-    const field = state.fieldIndex.get(node.dataset.fieldKey);
-    const result = state.results.find((item) => item.fieldKey === field?.__key || item.originalFieldKey === field?.__key);
-    if (result) {
-      document.querySelector('[data-panel-tab="details"]').click();
-      selectResult(result.id);
-    }
-  }));
 }
 
 setupEvents();
