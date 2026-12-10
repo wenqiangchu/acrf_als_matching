@@ -959,13 +959,12 @@ function matchQuestionLinesToPreText(field, block) {
   const preTextLines = richTextLines(field.PreText);
   if (block.questionLines.length === 1 && preTextLines.length === 1) {
     const sourceLine = block.questionLines[0].text;
-    const questionText = parseBoolean(field.IsLog) === true ? sourceLine.replace(/^[A-Z]\s+/, "") : sourceLine;
-    if (normalizeMatchText(questionText) !== normalizeMatchText(preTextLines[0])) return null;
+    if (normalizeMatchText(sourceLine) !== normalizeMatchText(preTextLines[0])) return null;
     return {
       rank: 4,
-      label: questionText === sourceLine ? "Exact single-line match" : "Exact PreText match after IsLog row marker",
+      label: "Exact single-line match",
       kind: "exact-single",
-      excerpt: { text: questionText, lineId: block.questionLines[0].line.id },
+      excerpt: { text: sourceLine, lineId: block.questionLines[0].line.id },
     };
   }
 
@@ -1013,16 +1012,12 @@ function combineQuestionBlocks(first, next) {
   };
 }
 
-function buildQuestionBlocksForForm(form, fields) {
+function buildQuestionBlocksForForm(form) {
   const pages = state.pages.filter((page) => String(page.form?.OID) === String(form.OID)).sort((a, b) => a.pageNumber - b.pageNumber);
-  const fieldOids = new Set(fields.map((field) => normalizeMatchText(field.FieldOID)).filter(Boolean));
   const blocks = [];
   for (const page of pages) {
     for (let regionIndex = 0; regionIndex < page.questionRegions.length; regionIndex += 1) {
       const regionBlock = questionBlockFromRegion(page.questionRegions[regionIndex], form.OID);
-      regionBlock.questionLines = regionBlock.questionLines.filter((item) => !fieldOids.has(normalizeMatchText(item.text)));
-      regionBlock.questionText = regionBlock.questionLines.map((item) => item.text).join(" ").replace(/\s+/g, " ").trim();
-      regionBlock.anchorLine = regionBlock.questionLines[0]?.line ?? null;
       const previous = blocks.at(-1);
       if (regionIndex === 0 && previous && previous.lastPageNumber === page.pageNumber - 1) {
         if (!regionBlock.questionText) {
@@ -1053,7 +1048,7 @@ function buildCandidatesForForm(form) {
     .filter((field) => String(field.FormOID).trim() === String(form.OID).trim())
     .sort((a, b) => Number(a.Ordinal ?? a.__rowNumber) - Number(b.Ordinal ?? b.__rowNumber));
   const groups = groupFieldsByPreText(fields);
-  const blocks = buildQuestionBlocksForForm(form, fields);
+  const blocks = buildQuestionBlocksForForm(form);
   const assignmentsByGroup = new Map(groups.map((group, index) => [index, []]));
   const matchedBlockIds = new Set();
   const isLogGroup = (group) => group.fields.some((field) => parseBoolean(field.IsLog) === true);
