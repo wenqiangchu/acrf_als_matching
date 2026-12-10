@@ -1706,8 +1706,7 @@ function renderFieldPanel() {
        ${dictionaryMarkup}
       ${field.HelpText ? `<div class="panel-heading" style="margin-top:11px">HelpText</div><div class="form-meta">${safe(field.HelpText)}</div>` : ""}
       <ul class="evidence-list">${(result.evidence ?? []).map((item) => `<li>${safe(item)}</li>`).join("") || "<li>No evidence recorded.</li>"}</ul>
-    </div>
-    <div class="source-note">Field tags are review overlays. The source PDF and ALS workbook remain unchanged.</div>`;
+    </div>`;
 
   target.querySelectorAll("[data-dictionary-copy-index]").forEach((button) => button.addEventListener("click", () => {
     const option = sortedOptions[Number(button.dataset.dictionaryCopyIndex)];
