@@ -1048,14 +1048,6 @@ function groupFieldsByPreText(fields) {
   return groups;
 }
 
-function isStandaloneAnswerLabel(field, block) {
-  const control = String(field.ControlType ?? "").toLowerCase();
-  if (!/(check\s*box|checkbox|radio\s*button)/.test(control)) return false;
-  const key = normalizeKey(richTextLines(field.PreText).join(" "));
-  const commonOptions = new Set(["yes", "no", "present", "absent", "true", "false", "other", "unknown", "notdone", "done"]);
-  return commonOptions.has(key) && normalizeKey(block.questionText) === key;
-}
-
 function buildCandidatesForForm(form) {
   const fields = state.fields
     .filter((field) => String(field.FormOID).trim() === String(form.OID).trim())
@@ -1092,14 +1084,10 @@ function buildCandidatesForForm(form) {
     return true;
   };
   const assign = (groupIndex, block, match, { status = "suggested", matchKind = match.kind, reason = "" } = {}) => {
-    const standaloneAnswer = groups[groupIndex].fields.every((field) => isStandaloneAnswerLabel(field, block));
-    const finalStatus = standaloneAnswer ? "needs-review" : status;
-    const finalKind = standaloneAnswer ? "ordinal" : matchKind;
-    const evidence = [standaloneAnswer ? "PreText matches a standalone checkbox or radio option." : match.label];
+    const evidence = [match.label];
     if (reason) evidence.push(reason);
-    if (standaloneAnswer) evidence.push("The option text was not treated as a confirmed question prompt.");
     if (groups[groupIndex].fields.length > 1) evidence.push(`${groups[groupIndex].fields.length} adjacent ALS Fields share this PreText and were linked to the same PDF question block.`);
-    assignmentsByGroup.get(groupIndex).push({ block, match, status: finalStatus, matchKind: finalKind, evidence });
+    assignmentsByGroup.get(groupIndex).push({ block, match, status, matchKind, evidence });
     matchedBlockIds.add(block.id);
   };
 
@@ -1127,10 +1115,9 @@ function buildCandidatesForForm(form) {
           if (uncontested.length > 1 && !repeatedLogPatternConsistent(groupIndex, blockPredicate)) continue;
           const hasOrdinalConstraint = Boolean(interval);
           for (const candidate of uncontested) {
-            const standalone = group.fields.every((field) => isStandaloneAnswerLabel(field, candidate.block));
             assign(groupIndex, candidate.block, candidate.match, {
-              status: standalone || hasOrdinalConstraint ? "needs-review" : "suggested",
-              matchKind: standalone || hasOrdinalConstraint ? "ordinal" : candidate.match.kind,
+              status: hasOrdinalConstraint ? "needs-review" : "suggested",
+              matchKind: hasOrdinalConstraint ? "ordinal" : candidate.match.kind,
               reason: hasOrdinalConstraint
                 ? "Ordinal anchors restricted the repeated IsLog candidates to this range; verify the occurrence."
                 : uncontested.length > 1
@@ -1144,10 +1131,9 @@ function buildCandidatesForForm(form) {
         if (candidates.length !== 1) continue;
         const candidate = candidates[0];
         if (groupsByBlock.get(candidate.block.id).length !== 1) continue;
-        const standalone = group.fields.every((field) => isStandaloneAnswerLabel(field, candidate.block));
         assign(groupIndex, candidate.block, candidate.match, {
-          status: standalone || interval ? "needs-review" : "suggested",
-          matchKind: standalone || interval ? "ordinal" : candidate.match.kind,
+          status: interval ? "needs-review" : "suggested",
+          matchKind: interval ? "ordinal" : candidate.match.kind,
           reason: interval ? "Ordinal anchors restricted the exact-text candidates to one Field and one question block." : "This exact text match is unique in both the active Fields and extracted question blocks.",
         });
         changed = true;
