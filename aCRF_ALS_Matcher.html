@@ -191,6 +191,8 @@ table { border-collapse: collapse; width: 100%; }
 .dictionary-copy-controls select { min-width: 0; padding: 5px 6px; border: 1px solid var(--line); border-radius: 5px; background: white; font-size: 10px; }
 .dictionary-copy-button { width: auto; padding: 4px 6px; font-size: 9px; line-height: 1.15; white-space: nowrap; }
 .match-result-section { margin-bottom: 15px; }
+.match-results-toolbar { display: flex; align-items: center; gap: 7px; margin-bottom: 12px; color: var(--muted); font-size: 11px; }
+.match-results-toolbar select { min-width: 0; padding: 5px 7px; border: 1px solid var(--line); border-radius: 5px; background: white; color: var(--ink); }
 .match-result-heading { display: flex; align-items: center; justify-content: space-between; gap: 7px; margin: 0 0 6px; color: #425569; font-size: 11px; font-weight: 700; }
 .match-result-count { color: #7d8994; font-weight: 400; }
 .match-result-list { display: flex; flex-direction: column; gap: 5px; }
@@ -389,6 +391,7 @@ const state = {
   outline: [],
   selectedResultId: null,
   selectedPage: 1,
+  matchResultScope: "current-page",
   selectedQuestionId: null,
   highlight: null,
   renderObserver: null,
@@ -480,9 +483,10 @@ function normalizeWhitespace(value) {
 }
 
 function richTextLines(value) {
-  return decodeHtmlEntities(String(value ?? "")
-    .replace(/<br\s*\/?\s*>/gi, "\n")
-    .replace(/<[^>]*>/g, " "))
+  const container = document.createElement("div");
+  container.innerHTML = String(value ?? "");
+  container.querySelectorAll("br").forEach((lineBreak) => lineBreak.replaceWith(document.createTextNode("\n")));
+  return (container.textContent ?? "")
     .split(/[\r\n]+/)
     .map((line) => line.replace(/[\u00a0\t ]+/g, " ").trim())
     .filter(Boolean);
@@ -490,10 +494,6 @@ function richTextLines(value) {
 
 function normalizeKey(value) {
   return normalizeWhitespace(value).toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-}
-
-function normalizeTokens(value) {
-  return normalizeWhitespace(value).toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
 function pdfAnnotationText(value) {
@@ -648,8 +648,8 @@ function buildLines(textContent, viewport, pageNumber) {
     for (const item of sorted) {
       const last = clusters.at(-1);
       const gap = last ? item.x - last.right : 0;
-      const visualGap = Math.max(24, line.height * 2.8);
-      if (!last || gap > visualGap) {
+      const threeSpaceGap = line.height * 1.8;
+      if (!last || gap > threeSpaceGap) {
         clusters.push({ x: item.x, right: item.right, gapBefore: Math.max(0, gap), pieces: [item.text] });
       } else {
         const needsSpace = gap > line.height * 0.35 && !/\s$/.test(last.pieces.at(-1)) && !/^\s/.test(item.text);
@@ -784,10 +784,22 @@ function buildQuestionRegions(page) {
     const bottom = bounds[index + 1];
     const lines = page.bodyLines.filter((line) => line.baseline > top + 1 && line.baseline < bottom - 1);
     if (!lines.length) continue;
-    const questionLines = lines.map((line) => {
-      const cluster = line.clusters.find((item) => item.x <= page.width * 0.58);
-      return cluster ? { line, cluster, text: cluster.text } : null;
-    }).filter((item) => item?.text);
+    const formX = page.formLine?.x ?? 0;
+    const startTolerance = Math.max(32, (page.formLine?.height ?? 0) * 3);
+    const continuationLimit = formX + startTolerance * 2;
+    let started = false;
+    const questionLines = [];
+    for (const line of lines) {
+      let first = line.clusters[0];
+      if (!first) continue;
+      const next = line.clusters[1];
+      if (next && first.right - first.x < line.height && next.gapBefore > line.height * 1.8 && next.x <= formX + startTolerance * 2) first = next;
+      const aligned = Math.abs(first.x - formX) <= startTolerance;
+      if (aligned) started = true;
+      if (!started || first.x > continuationLimit) continue;
+      const text = first.pieces.join("").split(/\s{4,}/u, 1)[0].replace(/\s+/g, " ").trim();
+      if (text) questionLines.push({ line, cluster: first, text });
+    }
     regions.push({
       id: `p${page.pageNumber}-r${regions.length + 1}`,
       pageNumber: page.pageNumber,
@@ -833,7 +845,7 @@ async function extractPage(pdfPage, pageNumber) {
     if (/^form\s*:/i.test(line.text) || /^generated\s+on\s*:/i.test(line.text)) return false;
     if (isPageFooter(line.text) || /^\(525\)$/.test(line.text)) return false;
     if (/^\d+\s+of\s+\d+$/i.test(line.allText)) return false;
-    return line.text.length > 1;
+    return line.allText.length > 1;
   });
   const pageAnnotations = annotations.map((annotation, index) => {
     const title = pdfAnnotationText(annotation.titleObj ?? annotation.title);
@@ -856,6 +868,7 @@ async function extractPage(pdfPage, pageNumber) {
     height: viewport.height,
     bodyStart,
     formName,
+    formLine,
     formLineId: formLine?.id ?? null,
     separatorYs,
     lines,
@@ -944,22 +957,23 @@ function formForPage(page) {
 }
 
 function normalizeMatchText(value) {
-  return normalizeWhitespace(value).toLocaleLowerCase().replace(/[’‘]/g, "'").replace(/[“”]/g, '"');
-}
-
-function findTokenSequence(haystack, needle, startAt) {
-  if (!needle.length) return -1;
-  for (let index = startAt; index <= haystack.length - needle.length; index += 1) {
-    if (needle.every((token, offset) => haystack[index + offset] === token)) return index;
-  }
-  return -1;
+  return normalizeWhitespace(value)
+    .replace(/^[*＊⁎✱]+\s*/u, "")
+    .replace(/\s*[*＊⁎✱]+$/u, "")
+    .toLocaleLowerCase()
+    .replace(/[’‘]/g, "'")
+    .replace(/[“”]/g, '"');
 }
 
 function matchQuestionLinesToPreText(field, block) {
   const preTextLines = richTextLines(field.PreText);
-  if (block.questionLines.length === 1 && preTextLines.length === 1) {
+  const sourceText = block.questionLines.map((questionLine) => questionLine.text).join(" ");
+  const preText = preTextLines.join(" ");
+  const normalizedSource = normalizeMatchText(sourceText);
+  const normalizedPreText = normalizeMatchText(preText);
+  if (!normalizedSource || !normalizedPreText || normalizedSource !== normalizedPreText) return null;
+  if (block.questionLines.length === 1) {
     const sourceLine = block.questionLines[0].text;
-    if (normalizeMatchText(sourceLine) !== normalizeMatchText(preTextLines[0])) return null;
     return {
       rank: 4,
       label: "Exact single-line match",
@@ -968,21 +982,10 @@ function matchQuestionLinesToPreText(field, block) {
     };
   }
 
-  if (block.questionLines.length < 2) return null;
-  const preTextTokens = normalizeTokens(preTextLines.join(" "));
-  if (!preTextTokens.length) return null;
-  let nextToken = 0;
-  for (const questionLine of block.questionLines) {
-    const lineTokens = normalizeTokens(questionLine.text);
-    if (!lineTokens.length) continue;
-    const foundAt = findTokenSequence(preTextTokens, lineTokens, nextToken);
-    if (foundAt < 0) return null;
-    nextToken = foundAt + lineTokens.length;
-  }
   return {
     rank: 4,
-    label: "PreText lines found in order",
-    kind: "lines",
+    label: "Exact wrapped-text match",
+    kind: "wrapped-text",
     excerpt: { text: block.questionText, lineId: block.anchorLine?.id ?? block.questionLines[0].line.id },
   };
 }
@@ -1601,10 +1604,12 @@ function currentPageFromScroll() {
     if (next < distance) { distance = next; best = page; }
   }
   if (!best) return;
+  const previousPage = state.selectedPage;
   state.selectedPage = best.pageNumber;
   byId("page-indicator").textContent = `Page ${best.pageNumber} / ${state.pages.length}`;
   updateFormPanel(best);
   updateSidebarActive();
+  if (previousPage !== best.pageNumber && document.querySelector('[data-panel-tab].active')?.dataset.panelTab === "results") renderResults();
 }
 
 function goToPage(pageNumber, questionId = null) {
@@ -1794,27 +1799,41 @@ function renderResults() {
   };
   const renderSection = (title, items, emptyText, itemRenderer) => `<section class="match-result-section"><h2 class="match-result-heading"><span>${title}</span><span class="match-result-count">${items.length}</span></h2>${items.length ? `<div class="match-result-list">${items.map(itemRenderer).join("")}</div>` : `<div class="form-meta">${emptyText}</div>`}</section>`;
 
-  const needsReview = state.results.filter((result) => result.status === "needs-review" || result.status === "ambiguous");
-  const unmatchedQuestions = state.results.filter((result) => result.questionBlockId && !result.fieldKey);
+  const isCurrentPage = state.matchResultScope === "current-page";
+  const currentPageResults = state.results.filter((result) => result.pageNumber === state.selectedPage || (result.status === "ambiguous" && result.candidates?.some((candidate) => candidate.pageNumber === state.selectedPage)));
+  const scopedResults = isCurrentPage ? currentPageResults : state.results;
+  const currentPage = state.pages[state.selectedPage - 1] ?? null;
+  const needsReview = scopedResults.filter((result) => result.status === "needs-review" || result.status === "ambiguous");
+  const unmatchedQuestions = scopedResults.filter((result) => result.questionBlockId && !result.fieldKey);
   const matchedFormOids = new Set(state.pages.map((page) => String(page.form?.OID ?? "").toLowerCase()).filter(Boolean));
-  const unmatchedForms = state.forms.filter((form) => form.__active === true && !matchedFormOids.has(String(form.OID ?? "").toLowerCase()));
-  const fieldsWithQuestion = new Set(state.results.filter((result) => result.fieldKey && result.questionBlockId).map((result) => result.fieldKey));
-  const unmatchedPreTexts = state.fields.filter((field) => !fieldsWithQuestion.has(field.__key));
+  const unmatchedForms = isCurrentPage
+    ? currentPage && currentPage.formStatus !== "matched"
+      ? [{ OID: currentPage.formName || "Form not found", DraftFormName: `Page ${currentPage.pageNumber}`, __pageNumber: currentPage.pageNumber }]
+      : []
+    : state.forms.filter((form) => form.__active === true && !matchedFormOids.has(String(form.OID ?? "").toLowerCase()));
+  const fieldsWithQuestion = new Set(state.results.filter((result) => result.fieldKey && (result.questionBlockId || result.candidates?.length)).map((result) => result.fieldKey));
+  const currentFormOid = currentPage?.form?.OID;
+  const unmatchedPreTexts = state.fields.filter((field) => (!isCurrentPage || String(field.FormOID).toLowerCase() === String(currentFormOid ?? "").toLowerCase()) && !fieldsWithQuestion.has(field.__key));
 
   target.innerHTML = [
+    `<div class="match-results-toolbar"><label for="match-result-scope">Show</label><select id="match-result-scope"><option value="current-page" ${isCurrentPage ? "selected" : ""}>Current page</option><option value="overall" ${!isCurrentPage ? "selected" : ""}>Overall</option></select></div>`,
     renderSection("Needs review", needsReview, "No matches need review.", (result) => {
       const field = state.fieldIndex.get(result.fieldKey ?? result.originalFieldKey);
       const title = field ? `${field.FormOID}.${field.FieldOID}` : `${result.formName || "Form"} · ${statusLabel(result.status)}`;
       return renderItem(title, result.questionText || result.evidence?.[0] || "Review this candidate.", result.id);
     }),
     renderSection("Unmatched question blocks", unmatchedQuestions, "Every extracted question block has a Field match.", (result) => renderItem(`${result.formName || "Form"} · Page ${result.pageNumber}`, result.questionText, result.id)),
-    renderSection("Unmatched active Forms", unmatchedForms, "Every active ALS Form appears in the PDF.", (form) => renderItem(form.OID, form.DraftFormName)),
-    renderSection("PreText without a matching question", unmatchedPreTexts, "Every active Field PreText has a question match.", (field) => {
+    renderSection(isCurrentPage ? "Current page Form" : "Unmatched active Forms", unmatchedForms, isCurrentPage ? "The current PDF Form matches an active ALS Form." : "Every active ALS Form appears in the PDF.", (form) => renderItem(form.OID, form.DraftFormName, isCurrentPage ? `page-form-${form.__pageNumber}` : null)),
+    renderSection(isCurrentPage ? "PreText without a matching question (current Form)" : "PreText without a matching question", unmatchedPreTexts, "Every active Field PreText has a question match.", (field) => {
       const result = state.results.find((item) => item.fieldKey === field.__key);
       return renderItem(`${field.FormOID}.${field.FieldOID}`, normalizeWhitespace(field.PreText) || "(No PreText)", result?.id ?? null);
     }),
   ].join("");
 
+  byId("match-result-scope").addEventListener("change", (event) => {
+    state.matchResultScope = event.target.value;
+    renderResults();
+  });
   target.querySelectorAll("[data-match-result-id]").forEach((node) => node.addEventListener("click", () => {
     const result = state.results.find((item) => item.id === node.dataset.matchResultId);
     if (result) selectResult(result.id, { scroll: Boolean(result.pageNumber) });
@@ -2018,7 +2037,7 @@ function clearPdfSession() {
   if (state.pdfDocument) state.pdfDocument.destroy().catch(() => {});
   Object.assign(state, {
     pdfDocument: null, pages: [], questionBlocks: [], results: [], outline: [], selectedResultId: null,
-    selectedPage: 1, selectedQuestionId: null, highlight: null, searchItems: [], acrfFileName: "",
+    selectedPage: 1, matchResultScope: "current-page", selectedQuestionId: null, highlight: null, searchItems: [], acrfFileName: "",
   });
   byId("page-stack").replaceChildren();
   byId("navigation-content").replaceChildren();
