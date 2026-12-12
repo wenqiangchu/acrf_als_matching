@@ -190,11 +190,35 @@ table { border-collapse: collapse; width: 100%; }
 .dictionary-copy-controls { display: flex; gap: 6px; align-items: center; margin: 6px 0; }
 .dictionary-copy-controls select { min-width: 0; padding: 5px 6px; border: 1px solid var(--line); border-radius: 5px; background: white; font-size: 10px; }
 .dictionary-copy-button { width: auto; padding: 4px 6px; font-size: 9px; line-height: 1.15; white-space: nowrap; }
-.match-result-section { margin-bottom: 15px; }
+.match-results-context { margin: 0 0 11px; padding: 9px 10px; border: 1px solid #dbe4e9; border-radius: 7px; background: #f7fafb; }
+.match-results-context-current { display: grid; gap: 7px; }
+.match-results-context > div:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.match-results-context-label { color: #71808c; font-size: 9px; font-weight: 700; letter-spacing: .45px; text-transform: uppercase; }
+.match-results-context-current > div:first-child strong { color: #35495a; font-size: 11px; font-variant-numeric: tabular-nums; }
+.match-results-context-form { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+.match-results-context-form strong { min-width: 0; color: #263e52; font-size: 13px; overflow-wrap: anywhere; }
+.match-results-context-form code { flex: 0 0 auto; border-radius: 4px; padding: 2px 5px; background: #e8eef3; color: #40586a; font-size: 10px; font-weight: 700; }
+.match-results-context-status { color: #885f19; font-size: 10px; line-height: 1.35; }
+.match-results-context-status.is-matched { color: #2c7147; }
+.match-results-context-overall { color: #536879; font-size: 11px; }
+.match-result-section { margin-bottom: 8px; border: 1px solid #dfe5e9; border-left-width: 3px; border-radius: 7px; background: #fff; overflow: hidden; }
+.match-result-section-review, .match-result-section-ambiguous { border-left-color: var(--amber); }
+.match-result-section-unmatched { border-left-color: var(--red); }
+.match-result-section-forms { border-left-color: #698aa3; }
+.match-result-section-fields { border-left-color: #8b9a78; }
 .match-results-toolbar { display: flex; align-items: center; gap: 7px; margin-bottom: 12px; color: var(--muted); font-size: 11px; }
 .match-results-toolbar select { min-width: 0; padding: 5px 7px; border: 1px solid var(--line); border-radius: 5px; background: white; color: var(--ink); }
-.match-result-heading { display: flex; align-items: center; justify-content: space-between; gap: 7px; margin: 0 0 6px; color: #425569; font-size: 11px; font-weight: 700; }
-.match-result-count { color: #7d8994; font-weight: 400; }
+.match-result-heading { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 9px 10px; color: #354a5d; font-size: 11px; font-weight: 700; }
+summary.match-result-heading { cursor: pointer; list-style: none; }
+summary.match-result-heading::-webkit-details-marker { display: none; }
+summary.match-result-heading:hover { background: #f7f9fa; }
+.match-result-heading-end { display: inline-flex; align-items: center; gap: 8px; }
+.match-result-count { min-width: 20px; border-radius: 10px; padding: 2px 6px; background: #eef2f4; color: #647381; font-size: 10px; font-weight: 650; text-align: center; }
+.match-result-chevron { width: 7px; height: 7px; border-right: 1.5px solid #70808c; border-bottom: 1.5px solid #70808c; transform: rotate(45deg) translateY(-2px); transition: transform .12s ease; }
+.match-result-section[open] .match-result-chevron { transform: rotate(225deg) translate(-1px, -1px); }
+.match-result-content { padding: 0 9px 9px; }
+.match-result-section[open] > .match-result-heading { border-bottom: 1px solid #edf0f2; }
+.match-result-empty { padding: 3px 1px 1px; }
 .match-result-list { display: flex; flex-direction: column; gap: 5px; }
 .match-result-item { width: 100%; padding: 7px; border: 1px solid #e3e8ed; border-radius: 5px; background: #f8fafb; text-align: left; cursor: pointer; }
 .match-result-item:hover { border-color: #83bdbd; background: #f2f9f9; }
@@ -624,6 +648,27 @@ function parseWorkbook(arrayBuffer) {
   return { workbook, forms, fields, activeForms, activeFields, fieldsUnderInactiveForms, dictionaries, dictionaryEntries, warnings };
 }
 
+function shouldInsertPdfBoundarySpace(previousText, nextText, gap, lineHeight) {
+  if (/\s$/.test(previousText) || /^\s/.test(nextText)) return false;
+  if (gap > lineHeight * 0.35) return true;
+
+  const left = String(previousText ?? "").trimEnd();
+  const right = String(nextText ?? "").trimStart();
+  if (!left || !right) return false;
+
+  const nextCharacter = Array.from(right)[0];
+  const lastToken = left.match(/(?:^|\s)(\S+)$/)?.[1] ?? "";
+  const nextToken = right.match(/^(\S+)/)?.[1] ?? "";
+  const digitsOnBothSides = /\d$/.test(left) && /^\d/.test(right);
+  const numericSeparator = /\d[,:]$/.test(left) && /^\d/.test(right);
+
+  if (/[,;:!?]$/.test(left) && /[\p{L}\p{N}]/u.test(nextCharacter) && !digitsOnBothSides && !numericSeparator) return true;
+  if (!left.endsWith(".") || !/[\p{L}\p{N}]/u.test(nextCharacter) || digitsOnBothSides) return false;
+  if (/\b(?:e\.g|i\.e)\.$/i.test(lastToken)) return true;
+  if (/^(?:[A-Za-z]\.)+$/.test(lastToken) && /^[A-Za-z]\./.test(nextToken)) return false;
+  return /\p{Lu}/u.test(nextCharacter);
+}
+
 function buildLines(textContent, viewport, pageNumber) {
   const grouped = [];
   for (const item of textContent.items) {
@@ -652,7 +697,7 @@ function buildLines(textContent, viewport, pageNumber) {
       if (!last || gap > threeSpaceGap) {
         clusters.push({ x: item.x, right: item.right, gapBefore: Math.max(0, gap), pieces: [item.text] });
       } else {
-        const needsSpace = gap > line.height * 0.35 && !/\s$/.test(last.pieces.at(-1)) && !/^\s/.test(item.text);
+        const needsSpace = shouldInsertPdfBoundarySpace(last.pieces.join(""), item.text, gap, line.height);
         last.pieces.push(`${needsSpace ? " " : ""}${item.text}`);
         last.right = Math.max(last.right, item.right);
       }
@@ -1339,6 +1384,11 @@ function showMain() {
   byId("workspace").hidden = false;
 }
 
+function pageDisplayScale(page) {
+  const availableWidth = Math.max(320, byId("pdf-scroll").clientWidth - 72);
+  return Math.max(0.35, Math.min(availableWidth / page.width, 1.65) * state.zoom);
+}
+
 function renderPageShells() {
   const stack = byId("page-stack");
   stack.replaceChildren();
@@ -1357,9 +1407,10 @@ function renderPageShells() {
     shell.className = "page-shell page-placeholder";
     shell.id = `page-shell-${page.pageNumber}`;
     shell.dataset.pageNumber = page.pageNumber;
-    shell.style.width = `${Math.min(page.width, 720)}px`;
-    shell.style.aspectRatio = `${page.width} / ${page.height}`;
-    shell.style.maxWidth = "100%";
+    const pageScale = pageDisplayScale(page);
+    shell.style.width = `${page.width * pageScale}px`;
+    shell.style.height = `${page.height * pageScale}px`;
+    shell.style.maxWidth = "none";
     shell.innerHTML = `<span>Page ${page.pageNumber}</span>`;
     stack.append(shell);
     state.renderObserver.observe(shell);
@@ -1375,10 +1426,10 @@ function scheduleRenderVisible() {
     const shell = byId(`page-shell-${page.pageNumber}`);
     if (shell) {
       shell.className = "page-shell page-placeholder";
-      shell.style.width = `${Math.min(page.width * state.zoom, 1100)}px`;
-      shell.style.height = "auto";
-      shell.style.aspectRatio = `${page.width} / ${page.height}`;
-      shell.style.maxWidth = "100%";
+      const pageScale = pageDisplayScale(page);
+      shell.style.width = `${page.width * pageScale}px`;
+      shell.style.height = `${page.height * pageScale}px`;
+      shell.style.maxWidth = "none";
       shell.innerHTML = `<span>Page ${page.pageNumber}</span>`;
     }
   }
@@ -1399,9 +1450,7 @@ async function renderPage(pageNumber) {
   let task = null;
   let textLayer = null;
   try {
-    const availableWidth = Math.max(320, byId("pdf-scroll").clientWidth - 72);
-    const fitScale = Math.min(availableWidth / page.width, 1.65) * state.zoom;
-    const cssScale = Math.max(0.35, fitScale);
+    const cssScale = pageDisplayScale(page);
     const pixelScale = Math.min(2, window.devicePixelRatio || 1);
     const viewport = page.pdfPage.getViewport({ scale: cssScale });
     const canvas = document.createElement("canvas");
@@ -1614,11 +1663,13 @@ function goToPage(pageNumber, questionId = null) {
   const page = state.pages[pageNumber - 1];
   const shell = byId(`page-shell-${pageNumber}`);
   if (!page || !shell) return;
+  const previousPage = state.selectedPage;
   state.selectedPage = pageNumber;
   state.selectedQuestionId = questionId;
   shell.scrollIntoView({ block: questionId ? "center" : "start", behavior: "smooth" });
   renderPage(pageNumber).catch((error) => toast(`Page render failed: ${error.message}`, "error"));
   currentPageFromScroll();
+  if (previousPage !== state.selectedPage && document.querySelector('[data-panel-tab].active')?.dataset.panelTab === "results") renderResults();
   if (questionId) selectQuestion(questionId, { focusResult: false });
 }
 
@@ -1789,43 +1840,90 @@ function renderResults() {
     return;
   }
 
+  const openCategories = new Set([...target.querySelectorAll("details.match-result-section[open]")]
+    .flatMap((section) => [...section.classList].filter((name) => name.startsWith("match-result-section-") && name !== "match-result-section").map((name) => name.slice("match-result-section-".length))));
   const renderItem = (title, text, resultId = null) => {
     const content = `<div class="match-result-item-title">${safe(title)}</div><div class="match-result-item-text">${safe(text || "(No text available)")}</div>`;
     return resultId
       ? `<button class="match-result-item" data-match-result-id="${safe(resultId)}">${content}</button>`
       : `<div class="match-result-item">${content}</div>`;
   };
-  const renderSection = (title, items, emptyText, itemRenderer) => `<section class="match-result-section"><h2 class="match-result-heading"><span>${title}</span><span class="match-result-count">${items.length}</span></h2>${items.length ? `<div class="match-result-list">${items.map(itemRenderer).join("")}</div>` : `<div class="form-meta">${emptyText}</div>`}</section>`;
+  const renderSection = (title, items, emptyText, itemRenderer, category) => {
+    const heading = `<span>${safe(title)}</span><span class="match-result-heading-end"><span class="match-result-count">${items.length}</span>${isCurrentPage ? "" : `<span class="match-result-chevron" aria-hidden="true"></span>`}</span>`;
+    const content = items.length
+      ? `<div class="match-result-list">${items.map(itemRenderer).join("")}</div>`
+      : `<div class="form-meta match-result-empty">${safe(emptyText)}</div>`;
+    return isCurrentPage
+      ? `<section class="match-result-section match-result-section-${category}"><h2 class="match-result-heading">${heading}</h2><div class="match-result-content">${content}</div></section>`
+      : `<details class="match-result-section match-result-section-${category}" ${openCategories.has(category) ? "open" : ""}><summary class="match-result-heading">${heading}</summary><div class="match-result-content">${content}</div></details>`;
+  };
 
   const isCurrentPage = state.matchResultScope === "current-page";
   const currentPageResults = state.results.filter((result) => result.pageNumber === state.selectedPage || (result.status === "ambiguous" && result.candidates?.some((candidate) => candidate.pageNumber === state.selectedPage)));
   const scopedResults = isCurrentPage ? currentPageResults : state.results;
   const currentPage = state.pages[state.selectedPage - 1] ?? null;
-  const needsReview = scopedResults.filter((result) => result.status === "needs-review" || result.status === "ambiguous");
+  const isPageFormResult = (result) => String(result.id ?? "").startsWith("page-form-");
+  const ambiguousMatches = scopedResults.filter((result) => result.status === "ambiguous" && !isPageFormResult(result));
+  const needsReview = scopedResults.filter((result) => result.status === "needs-review" && !isPageFormResult(result));
   const unmatchedQuestions = scopedResults.filter((result) => result.questionBlockId && !result.fieldKey);
   const matchedFormOids = new Set(state.pages.map((page) => String(page.form?.OID ?? "").toLowerCase()).filter(Boolean));
-  const unmatchedForms = isCurrentPage
-    ? currentPage && currentPage.formStatus !== "matched"
-      ? [{ OID: currentPage.formName || "Form not found", DraftFormName: `Page ${currentPage.pageNumber}`, __pageNumber: currentPage.pageNumber }]
-      : []
+  const unmatchedPdfFormGroups = new Map();
+  for (const page of state.pages.filter((item) => item.formStatus !== "matched")) {
+    const label = page.formName || "Form line not found";
+    const key = `${page.formStatus}::${normalizeKey(label)}`;
+    if (!unmatchedPdfFormGroups.has(key)) unmatchedPdfFormGroups.set(key, { label, status: page.formStatus, pages: [] });
+    unmatchedPdfFormGroups.get(key).pages.push(page);
+  }
+  const unmatchedPdfForms = isCurrentPage
+    ? (currentPage && currentPage.formStatus !== "matched" ? [{ label: currentPage.formName || "Form line not found", status: currentPage.formStatus, pages: [currentPage] }] : [])
+    : [...unmatchedPdfFormGroups.values()];
+  const unmatchedActiveForms = isCurrentPage
+    ? []
     : state.forms.filter((form) => form.__active === true && !matchedFormOids.has(String(form.OID ?? "").toLowerCase()));
   const fieldsWithQuestion = new Set(state.results.filter((result) => result.fieldKey && (result.questionBlockId || result.candidates?.length)).map((result) => result.fieldKey));
   const currentFormOid = currentPage?.form?.OID;
   const unmatchedPreTexts = state.fields.filter((field) => (!isCurrentPage || String(field.FormOID).toLowerCase() === String(currentFormOid ?? "").toLowerCase()) && !fieldsWithQuestion.has(field.__key));
+  const currentFormName = currentPage?.form?.DraftFormName || currentPage?.formName || "Form line not found";
+  const currentFormStatus = currentPage?.formStatus === "matched"
+    ? "Matched to active ALS Form"
+    : currentPage?.formStatus === "ambiguous"
+      ? "Multiple active ALS Forms share this name"
+      : currentPage?.formName
+        ? "No active ALS Form matches this PDF Form"
+        : "No Form line found in the PDF text";
+  const pageContext = isCurrentPage
+    ? `<div class="match-results-context match-results-context-current"><div><span class="match-results-context-label">Current PDF page</span><strong>Page ${currentPage?.pageNumber ?? "—"} / ${state.pages.length}</strong></div><div class="match-results-context-form"><span class="match-results-context-label">Form</span><strong>${safe(currentFormName)}</strong>${currentPage?.form?.OID ? `<code>${safe(currentPage.form.OID)}</code>` : ""}</div><div class="match-results-context-status ${currentPage?.formStatus === "matched" ? "is-matched" : "is-unmatched"}">${safe(currentFormStatus)}</div></div>`
+    : `<div class="match-results-context match-results-context-overall">Overall review across ${state.pages.length} PDF page(s)</div>`;
 
   target.innerHTML = [
     `<div class="match-results-toolbar"><label for="match-result-scope">Show</label><select id="match-result-scope"><option value="current-page" ${isCurrentPage ? "selected" : ""}>Current page</option><option value="overall" ${!isCurrentPage ? "selected" : ""}>Overall</option></select></div>`,
+    pageContext,
+    renderSection("Ambiguous matches", ambiguousMatches, "No ambiguous Field matches.", (result) => {
+      const field = state.fieldIndex.get(result.fieldKey ?? result.originalFieldKey);
+      const title = field ? `${field.FormOID}.${field.FieldOID}` : `${result.formName || "Form"} · Ambiguous match`;
+      return renderItem(title, result.questionText || result.evidence?.[0] || "Review the competing candidates.", result.id);
+    }, "ambiguous"),
     renderSection("Needs review", needsReview, "No matches need review.", (result) => {
       const field = state.fieldIndex.get(result.fieldKey ?? result.originalFieldKey);
       const title = field ? `${field.FormOID}.${field.FieldOID}` : `${result.formName || "Form"} · ${statusLabel(result.status)}`;
       return renderItem(title, result.questionText || result.evidence?.[0] || "Review this candidate.", result.id);
-    }),
-    renderSection("Unmatched question blocks", unmatchedQuestions, "Every extracted question block has a Field match.", (result) => renderItem(`${result.formName || "Form"} · Page ${result.pageNumber}`, result.questionText, result.id)),
-    renderSection(isCurrentPage ? "Current page Form" : "Unmatched active Forms", unmatchedForms, isCurrentPage ? "The current PDF Form matches an active ALS Form." : "Every active ALS Form appears in the PDF.", (form) => renderItem(form.OID, form.DraftFormName, isCurrentPage ? `page-form-${form.__pageNumber}` : null)),
-    renderSection(isCurrentPage ? "PreText without a matching question (current Form)" : "PreText without a matching question", unmatchedPreTexts, "Every active Field PreText has a question match.", (field) => {
+    }, "review"),
+    renderSection(isCurrentPage ? "Current PDF Form not matched to ALS" : "aCRF Forms not matched to active ALS Forms", unmatchedPdfForms, isCurrentPage ? "This page's PDF Form matches an active ALS Form." : "Every detected aCRF Form maps to one active ALS Form.", (group) => {
+      const pages = group.pages.map((page) => page.pageNumber);
+      const pageLabel = pages.length === 1 ? `Page ${pages[0]}` : `Pages ${pages.join(", ")}`;
+      const reason = group.status === "ambiguous"
+        ? "Multiple active ALS Forms share this DraftFormName."
+        : group.label === "Form line not found"
+          ? "No Form line was found in the PDF text layer."
+          : "No active ALS Form has this DraftFormName.";
+      return renderItem(group.label, `${pageLabel} · ${reason}`, `page-form-${group.pages[0].pageNumber}`);
+    }, "unmatched"),
+    renderSection("Unmatched question blocks", unmatchedQuestions, "Every extracted question block has a Field match.", (result) => renderItem(`${result.formName || "Form"} · Page ${result.pageNumber}`, result.questionText, result.id), "unmatched"),
+    ...(!isCurrentPage ? [renderSection("Active ALS Forms not found in aCRF", unmatchedActiveForms, "Every active ALS Form appears in the aCRF.", (form) => renderItem(`${form.OID}`, form.DraftFormName), "forms")] : []),
+    renderSection(isCurrentPage ? "Active Fields without a matching question (current Form)" : "Active Fields without a matching question", unmatchedPreTexts, "Every active Field has a question match.", (field) => {
       const result = state.results.find((item) => item.fieldKey === field.__key);
       return renderItem(`${field.FormOID}.${field.FieldOID}`, normalizeWhitespace(field.PreText) || "(No PreText)", result?.id ?? null);
-    }),
+    }, "fields"),
   ].join("");
 
   byId("match-result-scope").addEventListener("change", (event) => {
@@ -2121,6 +2219,7 @@ function setupEvents() {
   document.querySelectorAll("[data-panel-tab]").forEach((tab) => tab.addEventListener("click", () => {
     document.querySelectorAll("[data-panel-tab]").forEach((item) => item.classList.toggle("active", item === tab));
     document.querySelectorAll("[data-panel-view]").forEach((view) => { view.hidden = view.dataset.panelView !== tab.dataset.panelTab; });
+    if (tab.dataset.panelTab === "results") renderResults();
   }));
   setupSplitters();
   byId("about-button").addEventListener("click", () => {
