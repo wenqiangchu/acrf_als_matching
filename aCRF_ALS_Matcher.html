@@ -958,8 +958,6 @@ function formForPage(page) {
 
 function normalizeMatchText(value) {
   return normalizeWhitespace(value)
-    .replace(/^[*＊⁎✱]+\s*/u, "")
-    .replace(/\s*[*＊⁎✱]+$/u, "")
     .toLocaleLowerCase()
     .replace(/[’‘]/g, "'")
     .replace(/[“”]/g, '"');
