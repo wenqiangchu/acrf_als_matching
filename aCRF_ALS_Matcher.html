@@ -87,6 +87,7 @@ button { color: inherit; }
 .nav-form-head { padding: 8px; font-weight: 650; }
 .nav-form-head:hover, .nav-page:hover, .nav-bookmark:hover { background: #f3f7f9; }
 .nav-form-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nav-form-head .nav-form-name { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
 .nav-count { color: #7e8c98; font-size: 11px; font-weight: 400; }
 .nav-page { color: #556575; padding: 5px 8px 5px 29px; font-size: 12px; border-radius: 4px; }
 .nav-page.active { background: #eaf6f5; color: #135d61; font-weight: 650; }
@@ -170,7 +171,7 @@ table { border-collapse: collapse; width: 100%; }
 .panel-section { margin-bottom: 17px; }
 .panel-heading { font-size: 12px; font-weight: 700; color: #425569; margin: 0 0 9px; }
 .form-card, .field-card, .empty-card { background: #f6f8fa; border: 1px solid #e3e8ed; border-radius: 7px; padding: 10px; }
-.form-name { font-size: 14px; font-weight: 700; margin-bottom: 5px; }
+.form-name { font-size: 14px; font-weight: 700; margin-bottom: 5px; overflow-wrap: anywhere; }
 .form-meta, .muted { color: var(--muted); font-size: 11px; line-height: 1.45; }
 .field-name { font-size: 13px; font-weight: 700; font-family: ui-monospace, Consolas, monospace; color: #08767a; margin-bottom: 5px; }
 .kv-grid { display: grid; grid-template-columns: 105px minmax(0, 1fr); gap: 6px 8px; margin-top: 9px; font-size: 11px; }
@@ -889,6 +890,18 @@ function getRect(rect, viewport) {
   return { left: x1, top: y1, width: Math.abs(converted[2] - converted[0]), height: Math.abs(converted[3] - converted[1]) };
 }
 
+function formNameCandidates(lines, start, firstRule) {
+  if (start < 0) return [];
+  const names = [normalizeWhitespace(lines[start].allText.replace(/^form\s*:/i, ""))];
+  // The six-line limit applies to the start only. Keep PDF candidates for every ALS reload.
+  const maxTitleLines = 2;
+  for (let i = start + 1; i < start + maxTitleLines && i < lines.length; i++) {
+    if (lines[i].baseline >= firstRule) break;
+    names.push(normalizeWhitespace(`${names.at(-1)} ${lines[i].allText}`));
+  }
+  return names;
+}
+
 async function extractPage(pdfPage, pageNumber) {
   const viewport = pdfPage.getViewport({ scale: 1 });
   const [textContent, annotations, operatorList] = await Promise.all([
@@ -897,11 +910,12 @@ async function extractPage(pdfPage, pageNumber) {
     pdfPage.getOperatorList({ annotationMode: state.pdfjs.AnnotationMode.DISABLE }),
   ]);
   const lines = buildLines(textContent, viewport, pageNumber);
-  const formLine = lines.slice(0, 6).find((line) => /^form\s*:/i.test(line.allText));
-  const formName = formLine ? formLine.allText.replace(/^form\s*:\s*/i, "").trim() : "";
+  const formStart = lines.slice(0, 6).findIndex((line) => /^form\s*:/i.test(line.allText));
+  const formLine = lines[formStart];
   const bodyStart = formLine?.baseline ?? 0;
   const separatorYs = extractHorizontalRules(operatorList, viewport)
     .filter((y) => y > bodyStart && y <= viewport.height);
+  const formNames = formNameCandidates(lines, formStart, separatorYs[0] ?? Infinity);
   const bodyLines = lines.filter((line) => line.baseline > separatorYs[0] && line.baseline < separatorYs.at(-1));
   const pageAnnotations = annotations.map((annotation, index) => {
     const title = pdfAnnotationText(annotation.titleObj ?? annotation.title);
@@ -923,7 +937,8 @@ async function extractPage(pdfPage, pageNumber) {
     width: viewport.width,
     height: viewport.height,
     bodyStart,
-    formName,
+    formNames,
+    formName: formNames[0] ?? "",
     formLine,
     formLineId: formLine?.id ?? null,
     separatorYs,
@@ -994,22 +1009,18 @@ function buildActiveIndexes(parsed) {
 }
 
 function formForPage(page) {
-  if (!page.formName) {
-    page.form = null;
-    page.formStatus = "unmatched";
-    return;
+  // Compare both lengths before assigning a Form. A wrap can even split a word.
+  const hits = new Map();
+  for (const key of new Set(page.formNames.map(normalizeKey))) {
+    if (!key) continue;
+    for (const form of state.formIndex.get(key) ?? []) hits.set(formOidKey(form.OID), form);
   }
-  const candidates = state.formIndex.get(normalizeKey(page.formName)) ?? [];
-  if (candidates.length === 1) {
-    page.form = candidates[0];
-    page.formStatus = "matched";
-  } else if (candidates.length > 1) {
-    page.form = null;
-    page.formStatus = "ambiguous";
-  } else {
-    page.form = null;
-    page.formStatus = "unmatched";
-  }
+  page.form = hits.size === 1 ? hits.values().next().value : null;
+  page.formStatus = page.form ? "matched" : hits.size ? "ambiguous" : "unmatched";
+  page.formName = page.form ? normalizeWhitespace(page.form.DraftFormName) : page.formNames.find(Boolean) ?? "";
+  page.formIssue = page.form ? "" : hits.size
+    ? `Ambiguous Form: the PDF title matches multiple active ALS Forms (${[...hits.values()].map(form => form.OID).join(", ")}).`
+    : page.formName ? "No active ALS Form matches this PDF title." : "No Form name was found in the PDF text layer.";
 }
 
 function normalizeMatchText(value) {
@@ -1348,7 +1359,6 @@ function buildGlobalMatches() {
 
   state.pages.forEach((page) => {
     if (page.formStatus === "matched") return;
-    const reason = !page.formName ? "No Form name was found in the PDF text layer." : page.formStatus === "ambiguous" ? "More than one active ALS Form has this DraftFormName." : "No active ALS Form has this DraftFormName.";
     state.results.push({
       id: `page-form-${page.pageNumber}`,
       fieldKey: null,
@@ -1358,7 +1368,7 @@ function buildGlobalMatches() {
       formOID: "",
       questionText: "",
       status: page.formStatus === "ambiguous" ? "ambiguous" : "unmatched",
-      evidence: [reason],
+      evidence: [page.formIssue],
       candidates: [],
       form: null,
     });
@@ -1710,9 +1720,9 @@ function updateFormPanel(page) {
   }
   const active = page.form;
   if (active) {
-    target.innerHTML = `<div class="form-card"><div class="form-name">${safe(active.DraftFormName)}</div><div class="form-meta">FormOID <strong>${safe(active.OID)}</strong></div><div class="form-meta">Page ${page.pageNumber} · ${page.bodyLines.length} text line(s)</div></div>`;
+    target.innerHTML = `<div class="form-card"><div class="form-name">${safe(page.formName)}</div><div class="form-meta">FormOID <strong>${safe(active.OID)}</strong></div><div class="form-meta">Page ${page.pageNumber} · ${page.bodyLines.length} text line(s)</div></div>`;
   } else {
-    const status = !state.workbook ? "Load an ALS workbook to match this PDF Form." : page.formStatus === "ambiguous" ? "Multiple active Forms share this name." : page.formName ? "No active ALS Form matches this name." : "No Form: line was found in the PDF text layer.";
+    const status = state.workbook ? page.formIssue : "Load an ALS workbook to match this PDF Form.";
     target.innerHTML = `<div class="form-card"><div class="form-name">${safe(page.formName || "Form not found")}</div><div class="form-meta">Page ${page.pageNumber}</div><div class="alert alert-warn">${safe(status)}</div></div>`;
   }
   renderFieldPanel();
@@ -1901,7 +1911,7 @@ function renderResults() {
   const unmatchedPdfFormGroups = new Map();
   for (const page of state.pages.filter((item) => item.formStatus !== "matched")) {
     const label = page.formName || "Form line not found";
-    const key = `${page.formStatus}::${normalizeKey(label)}`;
+    const key = `${page.formIssue}::${normalizeKey(label)}`;
     if (!unmatchedPdfFormGroups.has(key)) unmatchedPdfFormGroups.set(key, { label, status: page.formStatus, pages: [] });
     unmatchedPdfFormGroups.get(key).pages.push(page);
   }
@@ -1914,14 +1924,8 @@ function renderResults() {
   const fieldsWithQuestion = new Set(state.results.filter((result) => result.fieldKey && (result.questionBlockId || result.candidates?.length)).map((result) => result.fieldKey));
   const currentFormOid = currentPage?.form?.OID;
   const unmatchedPreTexts = state.fields.filter((field) => (!isCurrentPage || formOidKey(field.FormOID) === formOidKey(currentFormOid)) && !fieldsWithQuestion.has(field.__key));
-  const currentFormName = currentPage?.form?.DraftFormName || currentPage?.formName || "Form line not found";
-  const currentFormStatus = currentPage?.formStatus === "matched"
-    ? "Matched to active ALS Form"
-    : currentPage?.formStatus === "ambiguous"
-      ? "Multiple active ALS Forms share this name"
-      : currentPage?.formName
-        ? "No active ALS Form matches this PDF Form"
-        : "No Form line found in the PDF text";
+  const currentFormName = currentPage?.formName || "Form line not found";
+  const currentFormStatus = currentPage?.form ? "Matched to active ALS Form" : currentPage?.formIssue;
   const pageContext = isCurrentPage
     ? `<div class="match-results-context match-results-context-current"><div><span class="match-results-context-label">Current PDF page</span><strong>Page ${currentPage?.pageNumber ?? "—"} / ${state.pages.length}</strong></div><div class="match-results-context-form"><span class="match-results-context-label">Form</span><strong>${safe(currentFormName)}</strong>${currentPage?.form?.OID ? `<code>${safe(currentPage.form.OID)}</code>` : ""}</div><div class="match-results-context-status ${currentPage?.formStatus === "matched" ? "is-matched" : "is-unmatched"}">${safe(currentFormStatus)}</div></div>`
     : `<div class="match-results-context match-results-context-overall">Overall review across ${state.pages.length} PDF page(s)</div>`;
@@ -1946,11 +1950,7 @@ function renderResults() {
     renderSection(isCurrentPage ? "Current PDF Form not matched to ALS" : "aCRF Forms not matched to active ALS Forms", unmatchedPdfForms, isCurrentPage ? "This page's PDF Form matches an active ALS Form." : "Every detected aCRF Form maps to one active ALS Form.", (group) => {
       const pages = group.pages.map((page) => page.pageNumber);
       const pageLabel = pages.length === 1 ? `Page ${pages[0]}` : `Pages ${pages.join(", ")}`;
-      const reason = group.status === "ambiguous"
-        ? "Multiple active ALS Forms share this DraftFormName."
-        : group.label === "Form line not found"
-          ? "No Form line was found in the PDF text layer."
-          : "No active ALS Form has this DraftFormName.";
+      const reason = group.pages[0].formIssue;
       return renderItem(group.label, `${pageLabel} · ${reason}`, `page-form-${group.pages[0].pageNumber}`);
     }, "unmatched", "pdf-forms"),
     renderSection("Unmatched question blocks", unmatchedQuestions, "Every extracted question block has a Field match.", (result) => renderItem(`${result.formName || "Form"} · Page ${result.pageNumber}`, result.questionText, result.id), "unmatched", "questions"),
@@ -2023,6 +2023,7 @@ function buildSearchIndex() {
   for (const item of flattenOutline(state.outline)) entries.push({ type: "bookmark", pageNumber: item.pageNumber, text: item.title });
   for (const page of state.pages) if (!state.outline.length && page.formName) entries.push({ type: "bookmark", pageNumber: page.pageNumber, text: `${page.formName} Page ${page.pageNumber}` });
   state.searchItems = entries;
+  if (byId("search-input").value.trim()) runSearch();
 }
 
 function flattenOutline(nodes, result = []) {
@@ -2153,6 +2154,7 @@ async function loadAlsFile(file) {
     if (state.pdfDocument) {
       setProgress("Matching Forms and Fields…", 0.8);
       buildGlobalMatches();
+      if (!state.outline.length) buildSearchIndex();
     }
     renderSidebar();
     renderResults();
