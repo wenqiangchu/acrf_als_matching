@@ -138,6 +138,7 @@ button { color: inherit; }
 }
 .field-badge.match-exact { border-color: #75ad83; background: #e7f4e9f2; color: #285c35; }
 .field-badge.match-ordinal { border-color: #c99b43; background: #fff3d9f2; color: #775311; }
+.field-badge.match-conflict { border-color: #b34d4d; background: #ffe4e4f2; color: #7d2525; }
 .field-badge:hover, .field-badge.selected { color: white; background: #087f84; outline: 2px solid #b2eded; }
 .annotation-highlight { position: absolute; z-index: 1; border: 2px solid #e1a12c; background: #ffdf6840; pointer-events: none; border-radius: 2px; }
 .results-panel { display: flex; flex-direction: column; min-height: 0; background: white; border-top: 1px solid #ccd5dd; }
@@ -273,7 +274,8 @@ summary.match-result-heading:hover { background: #f7f9fa; }
   .viewer-column { grid-template-rows: 42px minmax(0, 1fr); }
 }
 
-  </style>
+
+</style>
 <script>
 !function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"function"==typeof define&&define.amd?define(["exports"],e):e((t=t||self).PDFLib={})}(this,(function(t){"use strict";
 /*! *****************************************************************************
@@ -541,7 +543,7 @@ function parsePreText(value) {
 }
 
 function normalizeKey(value) {
-  return normalizeWhitespace(value).toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  return normalizeWhitespace(value).toLowerCase().normalize("NFC").replace(/[^\p{L}\p{N}]+/gu, "");
 }
 
 function pdfAnnotationText(value) {
@@ -589,6 +591,14 @@ function readColumn(row, headerMap, name) {
   return header ? row[header] : null;
 }
 
+function fieldOrdinalValue(field) {
+  const raw = String(field?.Ordinal ?? "").trim();
+  const value = Number(raw);
+  if (raw !== "" && Number.isFinite(value)) return value;
+  const rowNumber = Number(field?.__rowNumber);
+  return Number.isFinite(rowNumber) ? rowNumber : Number.POSITIVE_INFINITY;
+}
+
 function parseWorkbook(arrayBuffer) {
   const workbook = XLSX.read(arrayBuffer, { type: "array", cellDates: false, dense: false });
   const formsSheet = getSheetRows(workbook, "Forms");
@@ -618,6 +628,7 @@ function parseWorkbook(arrayBuffer) {
     }
     mapped.DraftFieldActive = activeValue;
     mapped.__active = parseBoolean(activeValue);
+    mapped.__ordinal = fieldOrdinalValue(mapped);
     mapped.__key = fieldKey(mapped);
     return mapped;
   });
@@ -1051,8 +1062,8 @@ function formForPage(page) {
 }
 
 function normalizeMatchText(value) {
-  return normalizeWhitespace(value)
-    .toLocaleLowerCase()
+  return normalizeWhitespace(String(value ?? "").normalize("NFC"))
+    .toLowerCase()
     .replace(/[’‘]/g, "'")
     .replace(/[“”]/g, '"');
 }
@@ -1126,175 +1137,185 @@ function buildQuestionBlocksForForm(form) {
   return questions;
 }
 
-function groupFieldsByPreText(fields) {
-  const groups = [];
-  for (const field of fields) {
-    const key = field.__matchText;
-    const previous = groups.at(-1);
-    if (key && previous?.key === key) previous.fields.push(field);
-    else groups.push({ key, fields: [field], ordinal: Number(field.Ordinal ?? field.__rowNumber) });
-  }
-  return groups;
-}
-
 function buildCandidatesForForm(form) {
   const fields = state.fields
     .filter((field) => formOidKey(field.FormOID) === formOidKey(form.OID))
-    .sort((a, b) => Number(a.Ordinal ?? a.__rowNumber) - Number(b.Ordinal ?? b.__rowNumber));
-  const groups = groupFieldsByPreText(fields);
+    .sort((a, b) => fieldOrdinalValue(a) - fieldOrdinalValue(b) || Number(a.__rowNumber) - Number(b.__rowNumber));
   const blocks = buildQuestionBlocksForForm(form);
-  const assignmentsByGroup = new Map(groups.map((group, index) => [index, []]));
+  const assignmentsByField = new Map(fields.map((field) => [field.__key, []]));
   const matchedBlockIds = new Set();
-  const isLogGroup = (group) => group.fields.some((field) => parseBoolean(field.IsLog) === true);
-  const textMatch = (group, block) => matchQuestionLinesToPreText(group.fields[0], block);
-  const repeatedLogPatternConsistent = (groupIndex, blockPredicate) => {
-    const targetOccurrences = blocks.filter((block) => blockPredicate(block) && textMatch(groups[groupIndex], block));
-    if (targetOccurrences.length <= 1) return true;
-    let start = groupIndex;
-    let end = groupIndex;
-    while (start > 0 && isLogGroup(groups[start - 1])) start -= 1;
-    while (end + 1 < groups.length && isLogGroup(groups[end + 1])) end += 1;
-    if (start === end) return true;
-    const run = groups.slice(start, end + 1);
-    const occurrencesByGroup = run.map((group) => blocks.filter((block) => blockPredicate(block) && textMatch(group, block)));
-    if (occurrencesByGroup.some((occurrences) => occurrences.length !== targetOccurrences.length)) return false;
-    for (let occurrenceIndex = 0; occurrenceIndex < targetOccurrences.length; occurrenceIndex += 1) {
-      for (let groupOffset = 0; groupOffset < run.length; groupOffset += 1) {
-        const block = occurrencesByGroup[groupOffset][occurrenceIndex];
-        const competingGroups = groups.filter((candidateGroup) => blockPredicate(block) && textMatch(candidateGroup, block));
-        if (competingGroups.length !== 1 || competingGroups[0] !== run[groupOffset]) return false;
-        const nextBlock = occurrencesByGroup[groupOffset + 1]?.[occurrenceIndex];
-        if (nextBlock && block.order >= nextBlock.order) return false;
-      }
-      const lastOfCycle = occurrencesByGroup.at(-1)[occurrenceIndex];
-      const firstOfNextCycle = occurrencesByGroup[0][occurrenceIndex + 1];
-      if (firstOfNextCycle && lastOfCycle.order >= firstOfNextCycle.order) return false;
-    }
-    return true;
-  };
-  const assign = (groupIndex, block, match, { status = "suggested", matchKind = match.kind, reason = "" } = {}) => {
+  const isLogField = (field) => parseBoolean(field.IsLog) === true;
+  const textMatch = (field, block) => matchQuestionLinesToPreText(field, block);
+  const assign = (field, block, match, { status = "suggested", matchKind = match.kind, reason = "" } = {}) => {
     const evidence = [match.label];
     if (reason) evidence.push(reason);
-    if (groups[groupIndex].fields.length > 1) evidence.push(`${groups[groupIndex].fields.length} adjacent ALS Fields share this PreText and were linked to the same PDF question block.`);
-    assignmentsByGroup.get(groupIndex).push({ block, match, status, matchKind, evidence });
+    assignmentsByField.get(field.__key).push({ block, match, status, matchKind, evidence });
     matchedBlockIds.add(block.id);
   };
+  const logRuns = [];
+  for (let index = 0; index < fields.length;) {
+    if (!isLogField(fields[index])) { index += 1; continue; }
+    const start = index;
+    while (index < fields.length && isLogField(fields[index])) index += 1;
+    logRuns.push(fields.slice(start, index));
+  }
 
-  const applyUniqueTextMatches = (blockPredicate, interval = null) => {
-    let changed = true;
-    while (changed) {
-      changed = false;
-      const openGroupIndices = groups.map((_, index) => index).filter((index) => !assignmentsByGroup.get(index).length
-        && (!interval || (index > interval.leftGroup && index < interval.rightGroup)));
-      const openBlocks = blocks.filter((block) => !matchedBlockIds.has(block.id)
-        && blockPredicate(block)
-        && (!interval || (block.order > interval.leftBlock && block.order < interval.rightBlock)));
-      const candidatesByGroup = new Map(openGroupIndices.map((groupIndex) => [groupIndex, openBlocks
-        .map((block) => ({ block, match: textMatch(groups[groupIndex], block) }))
-        .filter((candidate) => candidate.match)]));
-      const groupsByBlock = new Map(openBlocks.map((block) => [block.id, openGroupIndices.filter((groupIndex) => candidatesByGroup.get(groupIndex).some((candidate) => candidate.block.id === block.id))]));
+  const normalFields = fields.filter((field) => !isLogField(field));
+  const normalByText = new Map();
+  for (const field of normalFields) {
+    if (!field.__matchText) continue;
+    if (!normalByText.has(field.__matchText)) normalByText.set(field.__matchText, []);
+    normalByText.get(field.__matchText).push(field);
+  }
+  for (const [key, candidates] of normalByText) {
+    const openBlocks = blocks.filter((block) => !matchedBlockIds.has(block.id) && block.matchText === key);
+    if (candidates.length !== 1 || openBlocks.length !== 1) continue;
+    const field = candidates[0];
+    const block = openBlocks[0];
+    assign(field, block, textMatch(field, block), { reason: "This exact text match is unique in both the active Field and extracted question blocks." });
+  }
 
-      for (const groupIndex of openGroupIndices) {
-        const group = groups[groupIndex];
-        const candidates = candidatesByGroup.get(groupIndex);
-        if (!candidates.length) continue;
-        if (isLogGroup(group)) {
-          const uncontested = candidates.filter((candidate) => groupsByBlock.get(candidate.block.id).length === 1);
-          if (!uncontested.length) continue;
-          if (uncontested.length > 1 && !repeatedLogPatternConsistent(groupIndex, blockPredicate)) continue;
-          const hasOrdinalConstraint = Boolean(interval);
-          for (const candidate of uncontested) {
-            assign(groupIndex, candidate.block, candidate.match, {
-              status: hasOrdinalConstraint ? "needs-review" : "suggested",
-              matchKind: hasOrdinalConstraint ? "ordinal" : candidate.match.kind,
-              reason: hasOrdinalConstraint
-                ? "Ordinal anchors restricted the repeated IsLog candidates to this range; verify the occurrence."
-                : uncontested.length > 1
-                  ? `IsLog=TRUE and exact text uniquely identifies ${uncontested.length} repeated PDF occurrence(s) for this Field.`
-                  : "IsLog=TRUE permits this Field to match its unique exact-text occurrence.",
-            });
-            changed = true;
-          }
-          continue;
-        }
-        if (candidates.length !== 1) continue;
-        const candidate = candidates[0];
-        if (groupsByBlock.get(candidate.block.id).length !== 1) continue;
-        assign(groupIndex, candidate.block, candidate.match, {
-          status: interval ? "needs-review" : "suggested",
-          matchKind: interval ? "ordinal" : candidate.match.kind,
-          reason: interval ? "Ordinal anchors restricted the exact-text candidates to one Field and one question block." : "This exact text match is unique in both the active Fields and extracted question blocks.",
-        });
-        changed = true;
+  const sequenceMatches = (start, template) => {
+    if (start < 0 || start + template.length > blocks.length) return false;
+    return template.every((text, offset) => {
+      const block = blocks[start + offset];
+      return !matchedBlockIds.has(block.id) && Boolean(text) && block.matchText === text;
+    });
+  };
+  const hasPartialBefore = (start, template) => {
+    for (let length = 1; length < template.length && start - length >= 0; length += 1) {
+      let matches = true;
+      for (let offset = 0; offset < length; offset += 1) {
+        const block = blocks[start - length + offset];
+        if (matchedBlockIds.has(block.id) || block.matchText !== template[template.length - length + offset]) { matches = false; break; }
       }
+      if (matches) return true;
     }
+    return false;
+  };
+  const hasPartialAfter = (end, template) => {
+    for (let length = 1; length < template.length && end + length <= blocks.length; length += 1) {
+      let matches = true;
+      for (let offset = 0; offset < length; offset += 1) {
+        const block = blocks[end + offset];
+        if (matchedBlockIds.has(block.id) || block.matchText !== template[offset]) { matches = false; break; }
+      }
+      if (matches) return true;
+    }
+    return false;
   };
 
-  applyUniqueTextMatches(() => true);
-
-  const anchors = groups.map((group, groupIndex) => {
-    const assigned = assignmentsByGroup.get(groupIndex);
-    if (isLogGroup(group) || assigned.length !== 1 || assigned[0].status !== "suggested") return null;
-    return { groupIndex, blockOrder: assigned[0].block.order, assignment: assigned[0] };
-  }).filter(Boolean).sort((a, b) => a.groupIndex - b.groupIndex);
-  const flagConflict = (anchor, other) => {
-    if (anchor.assignment.orderConflict) return;
-    const otherField = groups[other.groupIndex].fields[0];
-    const position = anchor.groupIndex < other.groupIndex ? "before" : "after";
-    const message = `ALS order places this Field ${position} ${otherField.FieldOID} (Page ${other.assignment.block.pageNumber}), but the PDF order is reversed.`;
-    anchor.assignment.orderConflict = message;
-    anchor.assignment.evidence.push(message);
-  };
-  let furthest = null;
-  for (const anchor of anchors) {
-    if (furthest && anchor.blockOrder < furthest.blockOrder) flagConflict(anchor, furthest);
-    else furthest = anchor;
-  }
-  let earliest = null;
-  for (const anchor of [...anchors].reverse()) {
-    if (earliest && anchor.blockOrder > earliest.blockOrder) flagConflict(anchor, earliest);
-    else earliest = anchor;
-  }
-  const usableAnchors = anchors.some((anchor) => anchor.assignment.orderConflict) ? [] : anchors;
-
-  if (usableAnchors.length) {
-    const boundaries = [{ groupIndex: -1, blockOrder: -1 }, ...usableAnchors, { groupIndex: groups.length, blockOrder: blocks.length }];
-    for (let index = 0; index + 1 < boundaries.length; index += 1) {
-      const left = boundaries[index];
-      const right = boundaries[index + 1];
-      const interval = { leftGroup: left.groupIndex, rightGroup: right.groupIndex, leftBlock: left.blockOrder, rightBlock: right.blockOrder };
-      // Pass 4a: use Ordinal bounds to resolve text-equal duplicates, but mark these as review suggestions.
-      applyUniqueTextMatches((block) => block.questionLines.length > 0, interval);
-
-      // Pass 4b: a textless 1:1 remainder is a cautious Ordinal suggestion only when bounded by two anchors.
-      if (left.groupIndex >= 0 && right.groupIndex < groups.length) {
-        const remainingGroups = groups.map((_, groupIndex) => groupIndex).filter((groupIndex) => groupIndex > left.groupIndex
-          && groupIndex < right.groupIndex && !assignmentsByGroup.get(groupIndex).length);
-        const remainingBlocks = blocks.filter((block) => block.order > left.blockOrder && block.order < right.blockOrder && !matchedBlockIds.has(block.id));
-        if (remainingGroups.length === 1 && remainingBlocks.length === 1) {
-          const groupIndex = remainingGroups[0];
-          const block = remainingBlocks[0];
-          const match = textMatch(groups[groupIndex], block) ?? {
-            rank: 0,
-            label: "Ordinal-only suggestion",
-            kind: "ordinal",
-            excerpt: { text: block.questionText, lineId: block.anchorLine?.id ?? null },
-          };
-          assign(groupIndex, block, match, {
-            status: "needs-review",
-            matchKind: "ordinal",
-            reason: "Only one active Field group and one question block remain between two exact-text anchors; Ordinal order suggests this link.",
+  for (const run of logRuns) {
+    const template = run.map((field) => field.__matchText);
+    if (!template.length || template.some((text) => !text)) continue;
+    const cycles = [];
+    for (let start = 0; start < blocks.length; start += 1) {
+      if (!sequenceMatches(start, template)) continue;
+      if (sequenceMatches(start - template.length, template) || hasPartialBefore(start, template)) continue;
+      const starts = [];
+      let cursor = start;
+      while (sequenceMatches(cursor, template)) {
+        starts.push(cursor);
+        cursor += template.length;
+      }
+      if (hasPartialAfter(cursor, template)) continue;
+      cycles.push(starts);
+    }
+    for (const starts of cycles) {
+      for (let cycleIndex = 0; cycleIndex < starts.length; cycleIndex += 1) {
+        const cycleStart = starts[cycleIndex];
+        for (let fieldIndex = 0; fieldIndex < run.length; fieldIndex += 1) {
+          const field = run[fieldIndex];
+          const block = blocks[cycleStart + fieldIndex];
+          const match = textMatch(field, block);
+          if (!match) continue;
+          assign(field, block, match, {
+            status: "suggested",
+            reason: starts.length > 1
+              ? "Complete IsLog template cycle " + (cycleIndex + 1) + " of " + starts.length + " matches this Field's Ordinal position."
+              : "A complete IsLog template cycle matches the PDF question order.",
           });
         }
       }
     }
   }
 
+  const fieldPosition = new Map(fields.map((field, index) => [field.__key, index]));
+  const anchors = fields.map((field) => {
+    const assigned = assignmentsByField.get(field.__key);
+    if (isLogField(field) || assigned.length !== 1 || assigned[0].status !== "suggested") return null;
+    return { field, fieldIndex: fieldPosition.get(field.__key), blockOrder: assigned[0].block.order, assignment: assigned[0] };
+  }).filter(Boolean).sort((a, b) => a.fieldIndex - b.fieldIndex);
+  const flagConflict = (anchor, other) => {
+    const position = anchor.fieldIndex < other.fieldIndex ? "after" : "before";
+    const message = "ALS order places this Field " + position + " " + other.field.FieldOID + " (Page " + other.assignment.block.pageNumber + "), but the PDF order is reversed.";
+    if (!anchor.assignment.orderConflict) anchor.assignment.orderConflict = message;
+    if (!anchor.assignment.evidence.includes(message)) anchor.assignment.evidence.push(message);
+  };
+  for (let left = 0; left < anchors.length; left += 1) {
+    for (let right = left + 1; right < anchors.length; right += 1) {
+      if (anchors[left].blockOrder > anchors[right].blockOrder) {
+        flagConflict(anchors[left], anchors[right]);
+        flagConflict(anchors[right], anchors[left]);
+      }
+    }
+  }
+  const usableAnchors = anchors.some((anchor) => anchor.assignment.orderConflict) ? [] : anchors;
+
+  if (usableAnchors.length) {
+    const boundaries = [{ fieldIndex: -1, blockOrder: -1 }, ...usableAnchors, { fieldIndex: fields.length, blockOrder: blocks.length }];
+    for (let index = 0; index + 1 < boundaries.length; index += 1) {
+      const left = boundaries[index];
+      const right = boundaries[index + 1];
+      const openFields = () => fields.filter((field) => !isLogField(field) && !assignmentsByField.get(field.__key).length
+        && fieldPosition.get(field.__key) > left.fieldIndex && fieldPosition.get(field.__key) < right.fieldIndex);
+      const openBlocks = () => blocks.filter((block) => !matchedBlockIds.has(block.id) && block.questionLines.length > 0
+        && block.order > left.blockOrder && block.order < right.blockOrder);
+      let changed = true;
+      while (changed) {
+        changed = false;
+        const remainingFields = openFields();
+        const remainingBlocks = openBlocks();
+        for (const field of remainingFields) {
+          const candidates = remainingBlocks.filter((block) => textMatch(field, block));
+          if (candidates.length !== 1) continue;
+          const block = candidates[0];
+          const competing = remainingFields.filter((candidate) => textMatch(candidate, block));
+          if (competing.length !== 1) continue;
+          assign(field, block, textMatch(field, block), {
+            status: "needs-review",
+            matchKind: "ordinal",
+            reason: "Ordinal anchors restricted the exact-text candidates to one Field and one question block.",
+          });
+          changed = true;
+          break;
+        }
+      }
+      if (left.fieldIndex >= 0 && right.fieldIndex < fields.length) {
+        const remainingFields = openFields();
+        const remainingBlocks = openBlocks();
+        if (remainingFields.length === 1 && remainingBlocks.length === 1) {
+          const field = remainingFields[0];
+          const block = remainingBlocks[0];
+          const match = textMatch(field, block) ?? {
+            rank: 0,
+            label: "Ordinal-only suggestion",
+            kind: "ordinal",
+            excerpt: { text: block.questionText, lineId: block.anchorLine?.id ?? null },
+          };
+          assign(field, block, match, {
+            status: "needs-review",
+            matchKind: "ordinal",
+            reason: "Only one active Field and one question block remain between two exact-text anchors; Ordinal order suggests this link.",
+          });
+        }
+      }
+    }
+  }
   const assignments = fields.flatMap((field) => {
-    const groupIndex = groups.findIndex((group) => group.fields.some((member) => member.__key === field.__key));
-    const groupAssignments = assignmentsByGroup.get(groupIndex);
-    const possibleMatches = blocks.map((block) => ({ block, match: textMatch(groups[groupIndex], block) })).filter((item) => item.match);
-    if (!groupAssignments.length) {
+    const fieldAssignments = assignmentsByField.get(field.__key);
+    const possibleMatches = blocks.map((block) => ({ block, match: textMatch(field, block) })).filter((item) => item.match);
+    if (!fieldAssignments.length) {
       const ambiguous = possibleMatches.length > 0;
       const candidates = possibleMatches.map(({ block, match }) => ({
         questionId: block.anchorLine?.id ?? null,
@@ -1319,7 +1340,9 @@ function buildCandidatesForForm(form) {
         matchKind: "",
         status: ambiguous ? "ambiguous" : "unmatched",
         evidence: [ambiguous
-          ? "Exact text appears in multiple Field/question candidates and Ordinal anchors did not reduce it to one safe match."
+          ? isLogField(field)
+            ? "Exact text exists, but no complete IsLog template cycle was uniquely established."
+            : "Exact text appears in multiple Field/question candidates and Ordinal anchors did not reduce it to one safe match."
           : "No exact text match or bounded one-to-one Ordinal suggestion was found."],
         candidates,
         form,
@@ -1328,8 +1351,8 @@ function buildCandidatesForForm(form) {
     }
 
     const baseId = `map-${field.__key.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
-    return groupAssignments.map((assignment) => ({
-      id: groupAssignments.length > 1 ? `${baseId}-${assignment.block.id}` : baseId,
+    return fieldAssignments.map((assignment) => ({
+      id: fieldAssignments.length > 1 ? `${baseId}-${assignment.block.id}` : baseId,
       fieldKey: field.__key,
       originalFieldKey: field.__key,
       questionId: assignment.match.excerpt?.lineId ?? assignment.block.anchorLine?.id ?? null,
@@ -1407,10 +1430,7 @@ function buildGlobalMatches() {
 
 function sortResults() {
   const questionLineNumber = (result) => Number(String(result.questionId ?? "").match(/^p\d+-l(\d+)$/)?.[1] ?? Number.POSITIVE_INFINITY);
-  const fieldOrdinal = (result) => {
-    const value = Number(state.fieldIndex.get(result.fieldKey)?.Ordinal);
-    return Number.isFinite(value) ? value : Number.POSITIVE_INFINITY;
-  };
+  const fieldOrdinal = (result) => fieldOrdinalValue(state.fieldIndex.get(result.fieldKey));
   state.results.sort((a, b) => (a.pageNumber ?? 99999) - (b.pageNumber ?? 99999) || questionLineNumber(a) - questionLineNumber(b) || fieldOrdinal(a) - fieldOrdinal(b) || String(a.id).localeCompare(String(b.id)));
 }
 
@@ -1603,17 +1623,19 @@ function drawPageOverlays(page, overlay, scale) {
   for (const [questionId, questionMappings] of grouped) {
     const line = page.bodyLines.find((candidate) => candidate.id === questionId);
     if (!line) continue;
-    questionMappings.sort((a, b) => Number(state.fieldIndex.get(a.fieldKey)?.Ordinal ?? Infinity) - Number(state.fieldIndex.get(b.fieldKey)?.Ordinal ?? Infinity));
+        questionMappings.sort((a, b) => fieldOrdinalValue(state.fieldIndex.get(a.fieldKey)) - fieldOrdinalValue(state.fieldIndex.get(b.fieldKey)));
     questionMappings.forEach((mapping, index) => {
       const field = state.fieldIndex.get(mapping.fieldKey);
       if (!field) return;
       const badge = document.createElement("button");
       badge.type = "button";
-      const matchStyle = mapping.status === "suggested" && ["exact-single", "wrapped-text"].includes(mapping.matchKind)
-        ? "match-exact"
-        : mapping.matchKind === "ordinal" || mapping.status === "needs-review" || mapping.status === "ambiguous"
-          ? "match-ordinal"
-          : "";
+      const matchStyle = mapping.orderConflict
+        ? "match-conflict"
+        : mapping.status === "suggested" && ["exact-single", "wrapped-text"].includes(mapping.matchKind)
+          ? "match-exact"
+          : mapping.matchKind === "ordinal" || mapping.status === "needs-review" || mapping.status === "ambiguous"
+            ? "match-ordinal"
+            : "";
       badge.className = `field-badge ${matchStyle} ${mapping.id === state.selectedResultId ? "selected" : ""}`;
       badge.textContent = String(field.FieldOID);
       badge.title = `${field.FieldOID} · ${field.DraftFieldName ?? ""} · ${statusLabel(mapping.status)}`;
@@ -1764,17 +1786,20 @@ async function exportTaggedPdf() {
       for (const [questionId, questionMappings] of byQuestion) {
         const line = page.bodyLines.find((candidate) => candidate.id === questionId);
         if (!line) continue;
-        questionMappings.sort((left, right) => Number(state.fieldIndex.get(left.fieldKey)?.Ordinal ?? Infinity) - Number(state.fieldIndex.get(right.fieldKey)?.Ordinal ?? Infinity));
+        questionMappings.sort((left, right) => fieldOrdinalValue(state.fieldIndex.get(left.fieldKey)) - fieldOrdinalValue(state.fieldIndex.get(right.fieldKey)));
         questionMappings.forEach((mapping, index) => {
           const field = state.fieldIndex.get(mapping.fieldKey);
           if (!field) return;
-          const exact = mapping.status === "suggested" && ["exact-single", "wrapped-text"].includes(mapping.matchKind);
-          const review = mapping.matchKind === "ordinal" || mapping.status === "needs-review" || mapping.status === "ambiguous";
-          const palette = exact
-            ? { fill: "#e7f4e9", border: "#75ad83", text: "#285c35" }
-            : review
-              ? { fill: "#fff3d9", border: "#c99b43", text: "#775311" }
-              : { fill: "#e4ffff", border: "#087a7e", text: "#005b60" };
+          const conflict = Boolean(mapping.orderConflict);
+          const exact = !conflict && mapping.status === "suggested" && ["exact-single", "wrapped-text"].includes(mapping.matchKind);
+          const review = conflict || mapping.matchKind === "ordinal" || mapping.status === "needs-review" || mapping.status === "ambiguous";
+          const palette = conflict
+            ? { fill: "#ffe4e4", border: "#b34d4d", text: "#7d2525" }
+            : exact
+              ? { fill: "#e7f4e9", border: "#75ad83", text: "#285c35" }
+              : review
+                ? { fill: "#fff3d9", border: "#c99b43", text: "#775311" }
+                : { fill: "#e4ffff", border: "#087a7e", text: "#005b60" };
           drawExportTag(pdfPage, inverseViewport, font, String(field.FieldOID), Math.max(5, line.x - 100), Math.max(0, line.top + index * 16), palette);
           fieldTagCount += 1;
         });
@@ -2449,7 +2474,8 @@ function setupEvents() {
 
 setupEvents();
 
-  </script>
+
+</script>
 <div id="third-party-license-text" hidden><details style="margin-top:14px"><summary>Full third-party license texts</summary><h3>pdf-lib 1.17.1 · MIT</h3><pre>MIT License
 
 Copyright (c) 2019 Andrew Dillon
